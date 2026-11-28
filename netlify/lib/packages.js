@@ -1,17 +1,18 @@
-// Vendor packages: Founding Vendor, Homepage Spotlight, Website + Instagram.
+// The vendor listing plan payment (one plan, paid monthly).
 //
 // How it works:
-//  1. The vendor taps a package. The server (never the browser) sets the
-//     price from catalog.js and opens a Paystack checkout.
+//  1. The vendor taps "Pay for next month" (or the link in a reminder email).
+//     The server sets the price: the founding rate if it is locked in, the
+//     standard rate otherwise. Paystack checkout offers bank transfer, card
+//     and USSD.
 //  2. Paystack confirms the payment (webhook, or the vendor landing back on
-//     the dashboard). We re-check it with Paystack's API, then switch the
-//     package on with an end date. Paying again before it ends adds time on
-//     top, so no days are lost.
-//  3. Nothing renews by itself. package-reminders emails a renew link before
-//     the end date, and when the date passes the badge/placement simply stops
-//     showing (every listing query checks the date).
+//     the dashboard). We re-check it with Paystack's API, then add one month
+//     to the listing, on top of any time it already has.
+//  3. Nothing renews by itself. package-reminders emails a pay link before
+//     the month ends; 7 days after it ends an unpaid listing is paused.
 const crypto = require('crypto');
-const { getDb, rowsOf, FOUNDING_LIMIT, FEATURED_LIMIT } = require('./common');
+const { getDb, rowsOf } = require('./common');
+const { priceFor, PLAN } = require('./listing-plan');
 const VENDOOR = require('../../catalog.js');
 
 const PACKAGES = VENDOOR.PACKAGES;
@@ -53,39 +54,14 @@ function renewLink(listingId, pkg) {
   return siteUrl() + '/.netlify/functions/package-checkout?renew=' + encodeURIComponent(makeRenewToken(listingId, pkg));
 }
 
-// Founding spots are capped. A vendor who already holds one can always renew.
-async function foundingAvailable(listingId) {
-  const db = getDb();
-  const r = rowsOf(await db.sql`
-    SELECT
-      (SELECT COUNT(*)::int FROM listings WHERE membership = 'founding' AND (membership_until IS NULL OR membership_until > NOW())) AS taken,
-      (SELECT COUNT(*)::int FROM listings WHERE id = ${listingId} AND membership = 'founding' AND (membership_until IS NULL OR membership_until > NOW())) AS mine
-  `)[0] || {};
-  return Number(r.mine) > 0 || Number(r.taken) < FOUNDING_LIMIT;
-}
-
 // Opens a Paystack checkout and returns the page to send the vendor to.
 async function startCheckout(listing, pkgKey) {
-  const pkg = PACKAGES[pkgKey];
-  if (!pkg) return { ok: false, status: 400, error: 'That package does not exist.' };
+  if (pkgKey !== 'listing') return { ok: false, status: 400, error: 'That plan does not exist.' };
   const secret = process.env.PAYSTACK_SECRET_KEY;
   if (!secret) return { ok: false, status: 500, error: 'Payments are not fully set up yet. Please try again later.' };
   if (listing.status === 'hidden') return { ok: false, status: 400, error: 'This listing is hidden. Please contact us first.' };
-  if (pkg.kind === 'founding' && !(await foundingAvailable(listing.id))) {
-    return { ok: false, status: 409, error: 'All founding spots are taken. Homepage Spotlight is still available.' };
-  }
-  if (pkg.kind === 'featured') {
-    const f = rowsOf(await getDb().sql`
-      SELECT
-        (SELECT COUNT(*)::int FROM listings WHERE featured_until > NOW()) AS taken,
-        (SELECT COUNT(*)::int FROM listings WHERE id = ${listing.id} AND featured_until > NOW()) AS mine,
-        (SELECT MIN(featured_until) FROM listings WHERE featured_until > NOW()) AS next_free
-    `)[0] || {};
-    if (!Number(f.mine) && Number(f.taken) >= FEATURED_LIMIT) {
-      const when = f.next_free ? new Date(f.next_free).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Africa/Lagos' }) : 'soon';
-      return { ok: false, status: 409, error: 'All sponsored spots are booked right now. The next one opens on ' + when + '.' };
-    }
-  }
+  const price = priceFor(listing);
+  const pkg = { name: PLAN.name, price };
   const reference = newReference();
   const res = await fetch('https://api.paystack.co/transaction/initialize', {
     method: 'POST',
@@ -98,10 +74,11 @@ async function startCheckout(listing, pkgKey) {
       callback_url: siteUrl() + '/vendor-portal.html?package_paid=1',
       metadata: {
         vc_kind: 'package',
-        package: pkgKey,
+        package: 'listing',
+        price_naira: price,
         listing_id: listing.id,
         custom_fields: [
-          { display_name: 'Package', variable_name: 'package', value: pkg.name },
+          { display_name: 'Plan', variable_name: 'package', value: pkg.name + ' (' + PLAN.term + ')' },
           { display_name: 'Business', variable_name: 'business', value: listing.business_name }
         ]
       }
@@ -139,10 +116,12 @@ async function verifyAndApply(reference) {
   const tx = data.data;
   const meta = readMeta(tx);
   const pkgKey = meta.package;
-  const pkg = PACKAGES[pkgKey];
   const listingId = parseInt(meta.listing_id, 10);
-  if (meta.vc_kind !== 'package' || !pkg || !listingId) return { ok: false, code: 'unknown_product', error: 'This payment is not for a vendor package.' };
-  if (tx.currency !== 'NGN' || Number(tx.amount) < pkg.price * 100) {
+  if (meta.vc_kind !== 'package' || pkgKey !== 'listing' || !listingId) return { ok: false, code: 'unknown_product', error: 'This payment is not for a vendor listing.' };
+  // The lowest price we ever charge is the founding rate; the amount must also
+  // match the price this checkout was opened at.
+  const minNaira = Math.max(PLAN.foundingPrice, Number(meta.price_naira) || 0);
+  if (tx.currency !== 'NGN' || Number(tx.amount) < minNaira * 100) {
     console.error('package verify: amount mismatch', reference, tx.amount, tx.currency, pkgKey);
     return { ok: false, code: 'amount_mismatch', error: 'The amount paid does not match the package price. Please contact us.' };
   }
@@ -161,16 +140,11 @@ async function verifyAndApply(reference) {
 
   let until = null;
   try {
-    const days = String(pkg.days);
-    const rows = pkg.kind === 'founding'
-      ? rowsOf(await db.sql`
-          UPDATE listings SET membership = 'founding', membership_reminded = NULL,
-            membership_until = GREATEST(COALESCE(CASE WHEN membership = 'founding' THEN membership_until END, NOW()), NOW()) + (${days} || ' days')::interval
-          WHERE id = ${listingId} RETURNING membership_until AS until`)
-      : rowsOf(await db.sql`
-          UPDATE listings SET featured_package = ${pkgKey}, featured_reminded = NULL,
-            featured_until = GREATEST(COALESCE(featured_until, NOW()), NOW()) + (${days} || ' days')::interval
-          WHERE id = ${listingId} RETURNING featured_until AS until`);
+    // One more month on top of whatever time the listing already has.
+    const rows = rowsOf(await db.sql`
+      UPDATE listings SET plan_reminded = NULL,
+        paid_until = GREATEST(COALESCE(paid_until, NOW()::timestamp), NOW()::timestamp) + INTERVAL '1 month'
+      WHERE id = ${listingId} RETURNING paid_until AS until`);
     until = rows[0] ? rows[0].until : null;
     await db.sql`UPDATE package_orders SET active_until = ${until} WHERE reference = ${tx.reference}`;
   } catch (err) {
@@ -187,24 +161,22 @@ async function verifyAndApply(reference) {
 async function afterApply(r) {
   if (!r || !r.ok || !r.fresh) return;
   const { sendPackageEmail, notifyOwner } = require('./email');
-  const pkg = PACKAGES[r.order.package];
   const listing = r.listing || {};
   const to = listing.vendor_email || r.order.email;
+  const price = Math.round(Number(r.order.amount_kobo) / 100);
   try {
     await sendPackageEmail('confirmed', {
-      to, businessName: listing.business_name || 'your business', packageName: pkg.name, price: pkg.price,
-      term: pkg.term, until: r.order.active_until, reference: r.order.reference,
-      instagram: r.order.package === 'spotlight_instagram'
+      to, businessName: listing.business_name || 'your business', packageName: PLAN.name, price,
+      term: PLAN.term, until: r.order.active_until, reference: r.order.reference
     });
-  } catch (e) { console.error('package confirm email failed', e); }
+  } catch (e) { console.error('payment confirm email failed', e); }
   const lines = [
-    (listing.business_name || 'Listing #' + r.order.listing_id) + ' paid for ' + pkg.name + ' (₦' + pkg.price.toLocaleString('en-NG') + ').',
-    'It is live until ' + new Date(r.order.active_until).toDateString() + '.',
+    (listing.business_name || 'Listing #' + r.order.listing_id) + ' paid ₦' + price.toLocaleString('en-NG') + ' for their listing.',
+    'It is paid until ' + new Date(r.order.active_until).toDateString() + '.',
     'Vendor email: ' + (to || 'unknown') + '. Reference: ' + r.order.reference
   ];
   if (!r.listing) lines.push('Heads-up: this listing no longer exists, so nothing could be switched on. Please contact the vendor.');
-  if (r.order.package === 'spotlight_instagram') lines.push('Action for you: plan and post their Instagram feature.');
-  try { await notifyOwner('New package payment: ' + pkg.name, lines); } catch (e) { console.error('owner notify failed', e); }
+  try { await notifyOwner('Listing payment: ' + (listing.business_name || 'a vendor'), lines); } catch (e) { console.error('owner notify failed', e); }
 }
 
-module.exports = { afterApply, PACKAGES, startCheckout, verifyAndApply, renewLink, readRenewToken, siteUrl, foundingAvailable };
+module.exports = { afterApply, PACKAGES, startCheckout, verifyAndApply, renewLink, readRenewToken, siteUrl };

@@ -32,14 +32,27 @@
       }
     }
   };
-  // Vendor packages. Paid once, run for `days`, never charge again by
-  // themselves. The server reads prices from here, never from the browser.
-  // kind: 'founding' sets the Founding Vendor badge, 'featured' sets a
-  // sponsored placement.
+  // The vendor listing plan: one plan for every business.
+  //   Everyone listed before the end of February 2027 is free until then.
+  //   Founding vendors (the first 50, or anyone who joins by 31 January 2027,
+  //   whichever comes first) then pay the founding rate, locked in for as long
+  //   as the listing stays active. Everyone else pays the standard rate.
+  //   Paid monthly through Paystack (bank transfer, card or USSD). Nothing is
+  //   charged automatically. 7 days after the paid month ends, an unpaid
+  //   listing is paused (hidden, never deleted) and a founding rate is lost.
+  //   Dates are the end of that day in Lagos time.
+  VENDOOR.LISTING = {
+    name: 'Vendoor Connect listing',
+    foundingPrice: 20000,
+    standardPrice: 25000,
+    term: '1 month',
+    freeUntil: '2027-02-28T22:59:59Z',
+    foundingCloses: '2027-01-31T22:59:59Z',
+    foundingLimit: 50,
+    graceDays: 7
+  };
   VENDOOR.PACKAGES = {
-    founding: { name: 'Founding Vendor Membership', price: 30000, days: 365, kind: 'founding', term: '12 months' },
-    spotlight: { name: 'Homepage Spotlight', price: 15000, days: 30, kind: 'featured', term: '30 days' },
-    spotlight_instagram: { name: 'Website + Instagram Feature', price: 25000, days: 30, kind: 'featured', term: '30 days' }
+    listing: { name: 'Vendoor Connect listing', price: 25000, term: '1 month', kind: 'listing' }
   };
   Object.keys(VENDOOR.CATALOG).forEach(function (slug) {
     VENDOOR.CATALOG[slug].slug = slug;

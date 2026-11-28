@@ -18,7 +18,7 @@ exports.handler = async (event) => {
       SELECT l.id, l.business_name, l.category, l.city, l.price, l.description, l.portfolio,
              l.instagram, (l.photo_data_url IS NOT NULL AND l.photo_data_url <> '') AS has_photo, l.updated_at, l.created_at,
              (l.membership = 'founding' AND (l.membership_until IS NULL OR l.membership_until > NOW())) AS is_founding,
-             (l.featured_until IS NOT NULL AND l.featured_until > NOW()) AS is_featured,
+             false AS is_featured,
              COALESCE(r.avg_rating, 0) AS avg_rating, COALESCE(r.review_count, 0) AS review_count
       FROM listings l
       LEFT JOIN (
@@ -26,6 +26,7 @@ exports.handler = async (event) => {
         FROM reviews WHERE status = 'approved' AND COALESCE(review_type, 'vendor') = 'vendor' AND vendor_id IS NOT NULL GROUP BY vendor_id
       ) r ON r.vendor_id = l.id
       WHERE COALESCE(l.status, 'active') = 'active'
+        AND l.paid_until IS NOT NULL AND l.paid_until > NOW()::timestamp - INTERVAL '7 days'
         AND (${category} = '' OR l.category = ${category})
         AND (${city} = '' OR l.city ILIKE ${cityLike})
         AND (${q} = '' OR l.business_name ILIKE ${like} OR l.description ILIKE ${like} OR l.city ILIKE ${like})

@@ -1,15 +1,15 @@
-// Public: vendor membership / sponsored placement enquiries.
-//   GET  -> { foundingLimit, foundingTaken, foundingLeft }
+// Public: vendor listing questions, and the founding spots counter.
+//   GET  -> { foundingLimit, foundingTaken, foundingLeft, foundingOpen }
 //   POST { businessName, contactName, email, phone, interest, message, website(honeypot) }
 // Memberships are activated by hand from admin.html once payment is confirmed.
 const { getDb, rowsOf, json, parseBody, clean, ipHash, currentUser, FOUNDING_LIMIT, PUBLIC_CACHE } = require('../lib/common');
 const { notifyOwner } = require('../lib/email');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const { PLAN } = require('../lib/listing-plan');
 const INTERESTS = {
-  founding: 'Founding Vendor Membership (₦30,000 / 12 months)',
-  spotlight: 'Homepage Spotlight (₦15,000 / month)',
-  spotlight_instagram: 'Website + Instagram Feature (₦25,000)',
+  listing: 'Listing my business',
+  founding: 'Founding vendor rate',
   unsure: 'Not sure yet, tell me more'
 };
 
@@ -21,7 +21,8 @@ exports.handler = async (event, context) => {
         SELECT COUNT(*)::int AS n FROM listings WHERE membership = 'founding' AND (membership_until IS NULL OR membership_until > NOW())
       `)[0] || { n: 0 };
       const taken = Number(r.n);
-      return json(200, { foundingLimit: FOUNDING_LIMIT, foundingTaken: taken, foundingLeft: Math.max(0, FOUNDING_LIMIT - taken) }, PUBLIC_CACHE);
+      const open = Date.now() < new Date(PLAN.foundingCloses).getTime() && taken < PLAN.foundingLimit;
+      return json(200, { foundingLimit: PLAN.foundingLimit, foundingTaken: taken, foundingLeft: open ? Math.max(0, PLAN.foundingLimit - taken) : 0, foundingOpen: open }, PUBLIC_CACHE);
     }
     if (event.httpMethod !== 'POST') return json(405, { error: 'Method Not Allowed' });
 

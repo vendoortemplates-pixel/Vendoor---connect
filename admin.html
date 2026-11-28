@@ -145,9 +145,9 @@
                 <li class="has-dropdown">
                     <a href="vendor-portal.html">For vendors</a>
                     <div class="dropdown-menu">
-                        <a href="vendor-portal.html?signup=1" class="dropdown-item">List your business free</a>
+                        <a href="vendor-portal.html?signup=1" class="dropdown-item">List your business</a>
                         <a href="vendor-portal.html" class="dropdown-item">Vendor dashboard</a>
-                        <a href="vendor-memberships.html" class="dropdown-item dropdown-item-custom">Memberships &amp; promotion</a>
+                        <a href="vendor-memberships.html" class="dropdown-item dropdown-item-custom">Plan &amp; pricing</a>
                     </div>
                 </li>
                 <li><a href="about.html">About</a></li>
@@ -183,9 +183,9 @@
                     <span class="drawer-caret">&#9662;</span>
                 </button>
                 <ul class="drawer-submenu">
-                    <li><a href="vendor-portal.html?signup=1">List your business free</a></li>
+                    <li><a href="vendor-portal.html?signup=1">List your business</a></li>
                     <li><a href="vendor-portal.html">Vendor dashboard</a></li>
-                    <li><a href="vendor-memberships.html">Memberships &amp; promotion</a></li>
+                    <li><a href="vendor-memberships.html">Plan &amp; pricing</a></li>
                 </ul>
             </li>
             <li><a href="about.html">About</a></li>
@@ -221,8 +221,8 @@
         <div class="summary summary-2">
             <div class="attn"><b id="sLiaison">–</b><span>New liaison requests</span></div>
             <div class="attn"><b id="sInquiries">–</b><span>New membership enquiries</span></div>
-            <div><b id="sFounding">–</b><span>Founding members (of 50)</span></div>
-            <div><b id="sFeatured">–</b><span>Sponsored placements live</span></div>
+            <div><b id="sFounding">–</b><span>Founding vendors (of 50)</span></div>
+            <div><b id="sFeatured">–</b><span>Paused (unpaid) listings</span></div>
             <div class="attn"><b id="sDisputes">–</b><span>Open review disputes</span></div>
             <div class="attn"><b id="sMessages">–</b><span>New messages</span></div>
         </div>
@@ -500,29 +500,30 @@
         var rows = d.listings || [];
         if (!rows.length) { $('panel').innerHTML = '<p class="admin-empty">No vendors have listed yet.</p>'; return; }
         var now = new Date();
-        $('panel').innerHTML = '<p class="admin-help">Packages vendors pay for online switch on by themselves. Use these buttons only for something arranged by hand (a gift, or a payment made outside the site). Founding memberships run 12 months from today; each click on <em>Feature 30 days</em> adds 30 days.</p>' +
-            '<div class="table-scroll"><table class="admin-table"><thead><tr><th>Business</th><th>City</th><th>Account email</th><th>Last 30 days</th><th>Membership</th><th>Sponsored</th><th>Status</th><th></th></tr></thead><tbody>' +
+        $('panel').innerHTML = '<p class="admin-help">Every listing is free until 28 February 2027. After that, vendors pay monthly online (bank transfer, card or USSD) and their listing extends by itself. Use <em>Add 1 month</em> only for a payment made outside the site. An unpaid listing is paused 7 days after its paid date, and a founding rate ends with it.</p>' +
+            '<div class="table-scroll"><table class="admin-table"><thead><tr><th>Business</th><th>City</th><th>Account email</th><th>Last 30 days</th><th>Rate</th><th>Paid until</th><th>Status</th><th></th></tr></thead><tbody>' +
             rows.map(function (l) {
                 var hidden = l.status === 'hidden';
                 var founding = l.membership === 'founding';
-                var featured = l.featured_until && new Date(l.featured_until) > now;
+                var paid = l.paid_until ? new Date(l.paid_until) : null;
+                var paused = !paid || paid.getTime() + 7 * 86400000 < now.getTime();
+                var dueSoon = paid && !paused && paid < now;
                 return '<tr data-id="' + l.id + '"><td><a href="vendor-profile.html?id=' + l.id + '" target="_blank">' + esc(l.business_name) + '</a><br><small>' + esc(VC.CATEGORY_LABELS[l.category] || l.category) + '</small></td><td>' + esc(l.city) + '</td>' +
                     '<td><a href="mailto:' + esc(l.vendor_email) + '">' + esc(l.vendor_email) + '</a></td>' +
                     '<td>' + Number(l.views_30d || 0) + ' views<br><small>' + Number(l.clicks_30d || 0) + ' contact clicks</small></td>' +
-                    '<td>' + (founding ? '<span class="badge-founding">Founding</span><br><small>until ' + VC.date(l.membership_until) + '</small>' : '<small>Free</small>') + '</td>' +
-                    '<td>' + (featured ? '<span class="badge-sponsored">Sponsored</span><br><small>until ' + VC.date(l.featured_until) + '</small>' : '<small>No</small>') + '</td>' +
-                    '<td><span class="status-pill">' + (hidden ? 'Hidden' : 'Live') + '</span></td>' +
+                    '<td>' + (founding ? '<span class="badge-founding">Founding</span><br><small>₦20,000 a month</small>' : '<small>₦25,000 a month</small>') + '</td>' +
+                    '<td>' + (paid ? VC.date(l.paid_until) + '<br><small>' + (Number(l.payments) ? Number(l.payments) + ' payment' + (Number(l.payments) === 1 ? '' : 's') : 'Free period') + '</small>' : '<small>Not paid yet</small>') + '</td>' +
+                    '<td><span class="status-pill">' + (hidden ? 'Hidden by you' : paused ? 'Paused (unpaid)' : dueSoon ? 'Payment due' : 'Live') + '</span></td>' +
                     '<td class="mod-actions mod-actions-col">' +
-                        '<button data-act="' + (founding ? 'founding-off' : 'founding-on') + '">' + (founding ? 'End founding membership' : 'Make founding member') + '</button>' +
-                        '<button data-act="feature">Feature 30 days</button>' +
-                        (featured ? '<button data-act="unfeature">Stop sponsoring</button>' : '') +
+                        '<button data-act="' + (founding ? 'founding-off' : 'founding-on') + '">' + (founding ? 'End founding rate' : 'Give founding rate') + '</button>' +
+                        '<button data-act="add-month">Add 1 month (paid outside the site)</button>' +
                         '<button data-act="' + (hidden ? 'show' : 'hide') + '">' + (hidden ? 'Show in directory' : 'Hide from directory') + '</button>' +
                     '</td></tr>';
             }).join('') + '</tbody></table></div>';
         $('panel').querySelectorAll('button[data-act]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 var act = btn.dataset.act;
-                if ((act === 'founding-off' || act === 'unfeature') && !btn.classList.contains('sure')) { btn.classList.add('sure'); btn.textContent = 'Click again to confirm'; return; }
+                if ((act === 'founding-off' || act === 'add-month') && !btn.classList.contains('sure')) { btn.classList.add('sure'); btn.textContent = 'Click again to confirm'; return; }
                 btn.disabled = true;
                 api('admin', { method: 'POST', body: JSON.stringify({ action: act, listingId: btn.closest('tr').dataset.id, days: 30 }) })
                     .then(function () { load(); refreshCounts(); })
@@ -531,7 +532,7 @@
         });
     }
 
-    var INTEREST_LABELS = { founding: 'Founding Vendor Membership', spotlight: 'Homepage Spotlight', spotlight_instagram: 'Website + Instagram Feature', unsure: 'Not sure yet' };
+    var INTEREST_LABELS = { listing: 'Listing my business', founding: 'Founding rate', spotlight: 'Homepage Spotlight', spotlight_instagram: 'Website + Instagram Feature', unsure: 'Not sure yet' };
     function renderInquiries(d) {
         var rows = d.inquiries || [];
         if (!rows.length) { $('panel').innerHTML = '<p class="admin-empty">No membership enquiries yet. They arrive here (and in your Gmail) when vendors use the form on the Vendor Memberships page.</p>'; return; }

@@ -79,6 +79,7 @@ async function matchReferrals(db) {
   if (!refs.length) return 0;
   const listings = rowsOf(await db.sql`
     SELECT id, business_name, category, city, instagram FROM listings WHERE COALESCE(status, 'active') = 'active'
+      AND paid_until IS NOT NULL AND paid_until > NOW()::timestamp - INTERVAL '7 days'
   `);
   let sent = 0;
   for (const ref of refs) {
@@ -142,6 +143,7 @@ async function newListings(db) {
   return rowsOf(await db.sql`
     SELECT id, business_name, category, city FROM listings
     WHERE COALESCE(status, 'active') = 'active'
+      AND paid_until IS NOT NULL AND paid_until > NOW()::timestamp - INTERVAL '7 days'
       AND created_at > COALESCE((SELECT MAX(sent_at) FROM digest_runs), NOW() - INTERVAL '7 days')
     ORDER BY created_at
   `);

@@ -320,3 +320,11 @@ body .page-header .page-header-quote, body .mem-hero .mem-hero-line, body .el-he
 .template-detail #previewImage { box-shadow: 0 18px 40px rgba(74,55,41,.14) !important; }
 .preview-modal-image-wrap img { width: 100%; height: auto; max-height: 82vh; object-fit: contain; }
 .cart-item img { width: 88px !important; height: 88px !important; object-fit: cover; }
+
+/* Vendor dashboard: listing plan */
+.plan-box .pkg-live { line-height: 1.6; }
+.plan-box .badge-founding { margin-right: 4px; }
+.plan-grace .pkg-live, .plan-unpaid .pkg-live { color: #8A4A2C; }
+.plan-paused .pkg-live { color: #8A4A2C; }
+.plan-grace, .plan-paused, .plan-unpaid { background: #FBF1EA; padding: 14px 14px 6px !important; border-top: 2px solid var(--vc-terra) !important; }
+.profile-paused { background: var(--vc-sand); border-left: 3px solid var(--vc-gold); padding: 12px 16px; margin: 0 0 14px; font-size: 15px; line-height: 1.6; color: var(--ink-soft); }

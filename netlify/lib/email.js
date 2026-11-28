@@ -143,40 +143,49 @@ function fmtDate(d) {
   return isNaN(dt) ? '' : dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' });
 }
 function buildPackageEmail(stage, info) {
-  const pkg = esc(info.packageName), biz = esc(info.businessName), until = fmtDate(info.until);
+  const biz = esc(info.businessName), until = fmtDate(info.until), hiddenOn = info.hiddenOn ? fmtDate(info.hiddenOn) : '';
   const price = '₦' + Number(info.price).toLocaleString('en-NG');
+  const rate = info.founding ? 'your founding rate of ' + price + ' a month' : price + ' a month';
+  const what = info.free ? 'Your free listing' : 'Your listing';
   const copy = {
     confirmed: {
-      subject: 'Your ' + info.packageName + ' is live',
-      title: 'You\'re all set',
-      body: `Thank you. Your payment is confirmed and <strong>${pkg}</strong> is now live for <strong>${biz}</strong> until <strong>${until}</strong>.` +
-        (info.instagram ? ' We\'ll be in touch on WhatsApp or email to plan your Instagram feature.' : '') +
-        ` It won't renew or charge you again by itself. We'll email you a few days before it ends so you can decide.`,
+      subject: 'Payment received: ' + info.businessName + ' is listed until ' + until,
+      title: 'Thank you, you\'re all set',
+      body: `Your payment of <strong>${price}</strong> is confirmed. <strong>${biz}</strong> is listed on Vendoor Connect until <strong>${until}</strong>. Nothing renews or charges you by itself: we'll email you a week before your next month is due.`,
       button: null
     },
     soon: {
-      subject: info.packageName + ' ends on ' + until,
-      title: 'A quick heads-up',
-      body: `<strong>${pkg}</strong> for <strong>${biz}</strong> ends on <strong>${until}</strong>. To keep it going, renew below. The extra ${esc(info.term)} are added on top of your current end date, so you won't lose any days.`,
-      button: 'Renew for ' + price
+      subject: what + ' for ' + info.businessName + ' renews on ' + until,
+      title: info.free ? 'Your free period is ending' : 'Your next month is coming up',
+      body: `${what} for <strong>${biz}</strong> runs until <strong>${until}</strong>. To keep it in the directory, pay for your next month at ${rate}.` +
+        (info.founding ? ' As a founding vendor, this rate stays locked in for as long as your listing stays active.' : ''),
+      button: 'Pay ' + price + ' for next month'
     },
     last: {
-      subject: 'Last day: ' + info.packageName + ' ends soon',
-      title: 'Ends in about a day',
-      body: `<strong>${pkg}</strong> for <strong>${biz}</strong> ends on <strong>${until}</strong>. If you'd like to keep it, renew below and it carries on without a break.`,
-      button: 'Renew for ' + price
+      subject: 'Due tomorrow: ' + info.businessName + ' listing',
+      title: 'Your listing is due tomorrow',
+      body: `${what} for <strong>${biz}</strong> runs until <strong>${until}</strong>. Pay for your next month below and it carries on without a break.`,
+      button: 'Pay ' + price + ' for next month'
     },
     ended: {
-      subject: info.packageName + ' has ended',
-      title: 'Your package has ended',
-      body: `<strong>${pkg}</strong> for <strong>${biz}</strong> ended on <strong>${until}</strong>. Your free listing is still live in the directory. Whenever you're ready, you can switch it back on in one tap.`,
-      button: 'Switch it back on for ' + price
+      subject: 'Payment due: ' + info.businessName + ' listing',
+      title: 'Your listing payment is due',
+      body: `${what} for <strong>${biz}</strong> ended on <strong>${until}</strong>. It stays in the directory until <strong>${hiddenOn}</strong> while you pay.` +
+        (info.founding ? ' Pay before then to keep your founding rate of ' + price + ' a month. After that date the founding rate can\'t be restored.' : ''),
+      button: 'Pay ' + price + ' now'
+    },
+    paused: {
+      subject: info.businessName + ' is paused on Vendoor Connect',
+      title: 'Your listing is paused',
+      body: `We didn't receive a payment, so <strong>${biz}</strong> is no longer showing in the directory. Nothing has been deleted: your profile, photos and reviews are saved, and your listing comes back as soon as you pay.` +
+        (info.lostFounding ? ' Your founding rate has ended, so the listing is now ' + price + ' a month.' : ''),
+      button: 'Pay ' + price + ' and go live again'
     }
   }[stage];
 
   const btn = copy.button
     ? `<p style="margin:0 0 18px"><a href="${info.renewUrl}" style="display:inline-block;background:#C97A5A;color:#fff;text-decoration:none;font-weight:600;padding:14px 28px;border-radius:2px">${esc(copy.button)}</a></p>
-       <p style="margin:0 0 18px;font-size:14px;color:#8A7C6F;line-height:1.6">The button opens a secure Paystack checkout (card, bank transfer or USSD). You don't need to log in.</p>`
+       <p style="margin:0 0 18px;font-size:14px;color:#8A7C6F;line-height:1.6">The button opens a secure Paystack checkout. You can pay by bank transfer, card or USSD, and you don't need to log in.</p>`
     : `<p style="margin:0 0 18px"><a href="${SITE}/vendor-portal.html" style="color:#C97A5A">Open your vendor dashboard</a></p>`;
 
   const html = `<!doctype html><html><body style="margin:0;background:#F8F5EF;font-family:Arial,Helvetica,sans-serif">
@@ -226,17 +235,17 @@ function buildWelcomeEmail() {
       <h1 style="font-family:Georgia,serif;font-weight:normal;font-size:26px;line-height:1.25;color:#5B4636;margin:0 0 14px">Welcome to Vendoor Connect</h1>
       <p style="${P}">Your vendor account is confirmed. Thank you for joining a growing community of event businesses that clients can find, trust and book with confidence.</p>
       <p style="${P}"><strong>Three steps to get seen:</strong></p>
-      <p style="${P}">1. <strong>Create your free listing.</strong> Add your best photo, your city, your starting price and your WhatsApp number so clients can reach you in one tap.</p>
+      <p style="${P}">1. <strong>Create your listing.</strong> It's free until 28 February 2027. Add your best photo, your city, your starting price and your WhatsApp number so clients can reach you in one tap.</p>
       <p style="${P}">2. <strong>Ask your past clients for reviews.</strong> Your dashboard gives you a link to share. Every review is checked by our team before it goes live, so honest feedback really counts.</p>
       <p style="${P}">3. <strong>Reply to your reviews.</strong> A thoughtful reply shows the next client exactly how you treat people.</p>
       <p style="margin:24px 0 24px"><a href="${SITE}/vendor-portal.html" style="display:inline-block;background:#C97A5A;color:#fff;text-decoration:none;font-weight:bold;font-size:15px;padding:14px 30px;border-radius:2px">Go to my dashboard</a></p>
-      <p style="${P}">Want to stand out from day one? Our first 50 businesses can become <a href="${SITE}/vendor-memberships.html" style="color:#C97A5A">Founding Vendors</a>, with a badge and priority placement in the directory.</p>
+      <p style="${P}">List early and you'll lock in our <a href="${SITE}/vendor-memberships.html" style="color:#C97A5A">founding rate</a> of ₦20,000 a month from March, with the Founding Vendor badge and priority placement in the directory. It's for our first 50 vendors, or anyone who lists by 31 January 2027.</p>
       <p style="margin:18px 0 0;font-size:14px;line-height:1.6;color:#8A7C6F">Questions? Reply to this email or message us on WhatsApp at 0813 918 9496. We're always happy to help.</p>
       <p style="margin:18px 0 0;font-size:15px;color:#5B4636">Ganiat Asuni<br><span style="color:#8A7C6F;font-size:13px">Founder, Vendoor Connect</span></p>
     </div>
     <p style="text-align:center;font-size:12px;color:#8A7C6F;margin:20px 0 0">Vendoor Connect &middot; <a href="${SITE}" style="color:#8A7C6F">vendoorconnect.com</a></p>
   </div></body></html>`;
-  const text = 'Welcome to Vendoor Connect\n\nYour vendor account is confirmed.\n\n1. Create your free listing: ' + SITE + '/vendor-portal.html\n2. Ask your past clients for reviews using the link in your dashboard.\n3. Reply to your reviews.\n\nOur first 50 businesses can become Founding Vendors: ' + SITE + '/vendor-memberships.html\n\nQuestions? Reply to this email or WhatsApp 0813 918 9496.\n\nGaniat Asuni, Founder';
+  const text = 'Welcome to Vendoor Connect\n\nYour vendor account is confirmed.\n\n1. Create your listing (free until 28 February 2027): ' + SITE + '/vendor-portal.html\n2. Ask your past clients for reviews using the link in your dashboard.\n3. Reply to your reviews.\n\nList by 31 January 2027 (or be one of our first 50 vendors) to lock in the founding rate of N20,000 a month: ' + SITE + '/vendor-memberships.html\n\nQuestions? Reply to this email or WhatsApp 0813 918 9496.\n\nGaniat Asuni, Founder';
   return { subject: 'Welcome to Vendoor Connect', html, text };
 }
 

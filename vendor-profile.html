@@ -111,9 +111,9 @@
                 <li class="has-dropdown">
                     <a href="vendor-portal.html">For vendors</a>
                     <div class="dropdown-menu">
-                        <a href="vendor-portal.html?signup=1" class="dropdown-item">List your business free</a>
+                        <a href="vendor-portal.html?signup=1" class="dropdown-item">List your business</a>
                         <a href="vendor-portal.html" class="dropdown-item">Vendor dashboard</a>
-                        <a href="vendor-memberships.html" class="dropdown-item dropdown-item-custom">Memberships &amp; promotion</a>
+                        <a href="vendor-memberships.html" class="dropdown-item dropdown-item-custom">Plan &amp; pricing</a>
                     </div>
                 </li>
                 <li><a href="about.html">About</a></li>
@@ -149,9 +149,9 @@
                     <span class="drawer-caret">&#9662;</span>
                 </button>
                 <ul class="drawer-submenu">
-                    <li><a href="vendor-portal.html?signup=1">List your business free</a></li>
+                    <li><a href="vendor-portal.html?signup=1">List your business</a></li>
                     <li><a href="vendor-portal.html">Vendor dashboard</a></li>
-                    <li><a href="vendor-memberships.html">Memberships &amp; promotion</a></li>
+                    <li><a href="vendor-memberships.html">Plan &amp; pricing</a></li>
                 </ul>
             </li>
             <li><a href="about.html">About</a></li>
@@ -184,9 +184,9 @@
             <div>
                 <h4>For vendors</h4>
                 <ul>
-                    <li><a href="vendor-portal.html?signup=1">List your business free</a></li>
+                    <li><a href="vendor-portal.html?signup=1">List your business</a></li>
                     <li><a href="vendor-portal.html">Vendor dashboard</a></li>
-                    <li><a href="vendor-memberships.html">Memberships &amp; promotion</a></li>
+                    <li><a href="vendor-memberships.html">Plan &amp; pricing</a></li>
                 </ul>
             </div>
             <div>
@@ -246,6 +246,7 @@
             if (l.whatsapp) actions += '<a class="btn" data-track="whatsapp" target="_blank" rel="noopener" href="' + VC.whatsappLink(l.whatsapp, 'Hello ' + l.business_name + ', I found you on Vendoor Connect and would like to ask about your services.') + '">Message on WhatsApp</a>';
             if (l.instagram) actions += '<a class="profile-portfolio-link" data-track="instagram" target="_blank" rel="noopener" href="https://instagram.com/' + encodeURIComponent(l.instagram) + '">@' + esc(l.instagram) + ' on Instagram</a>';
             if (l.portfolio) actions += '<a class="profile-portfolio-link" data-track="website" target="_blank" rel="noopener" href="' + esc(l.portfolio) + '">View portfolio</a>';
+            if (l.is_live === false) actions = '<p class="profile-paused">This vendor isn&rsquo;t taking enquiries through Vendoor Connect right now. Their reviews are still below.</p><a class="btn btn-outline" href="find-vendors.html?category=' + encodeURIComponent(l.category) + '">See other ' + esc((VC.CATEGORY_LABELS[l.category] || 'vendors').toLowerCase()) + '</a>';
 
             content.innerHTML =
                 '<nav class="crumbs"><a href="find-vendors.html">Find vendors</a><span class="sep">/</span><span>' + esc(VC.CATEGORY_LABELS[l.category] || l.category) + '</span></nav>' +
@@ -253,7 +254,7 @@
                     '<div class="profile-photo">' + photo + '</div>' +
                     '<div class="profile-info">' +
                         '<span class="profile-category">' + esc(VC.CATEGORY_LABELS[l.category] || l.category) + '</span>' +
-                        (l.is_founding ? ' <span class="badge-founding" title="One of the first 50 businesses to support Vendoor Connect">Founding Vendor</span>' : '') +
+                        (l.is_founding && l.is_live !== false ? ' <span class="badge-founding" title="One of the first businesses to support Vendoor Connect">Founding Vendor</span>' : '') +
                         '<h1>' + esc(l.business_name) + '</h1>' +
                         '<p class="profile-city">' + esc(l.city) + '</p>' +
                         rating +

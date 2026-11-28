@@ -1,0 +1,50 @@
+// The vendor listing plan (rules live in catalog.js, VENDOOR.LISTING).
+//
+//   paid_until   the last moment the listing is free or paid for
+//   membership   'founding' = the founding rate is locked in
+//
+// A listing is live in the directory until graceDays after paid_until.
+// After that it is paused (hidden, never deleted) and a founding rate is lost.
+// Every SQL query that shows listings to the public uses the same condition:
+//   paid_until IS NOT NULL AND paid_until > NOW() - INTERVAL '7 days'
+const VENDOOR = require('../../catalog.js');
+const PLAN = VENDOOR.LISTING;
+const DAY = 24 * 3600 * 1000;
+// Plain text timestamps (UTC), so no driver ever shifts them by a time zone.
+const FREE_UNTIL = PLAN.freeUntil.replace('T', ' ').replace('Z', '');
+const FOUNDING_CLOSES = PLAN.foundingCloses.replace('T', ' ').replace('Z', '');
+
+function isFounding(l) { return l && l.membership === 'founding' && (!l.membership_until || new Date(l.membership_until) > new Date()); }
+function priceFor(l) { return isFounding(l) ? PLAN.foundingPrice : PLAN.standardPrice; }
+
+// What the vendor sees on their dashboard.
+function stateOf(l, hasPaid) {
+  const now = Date.now();
+  const until = l.paid_until ? new Date(l.paid_until).getTime() : null;
+  const freeUntil = new Date(PLAN.freeUntil).getTime();
+  let status;
+  if (!until) status = 'unpaid';
+  else if (until > now) status = (!hasPaid && Math.abs(until - freeUntil) < DAY) ? 'free' : 'active';
+  else if (until + PLAN.graceDays * DAY > now) status = 'grace';
+  else status = 'paused';
+  return {
+    status, founding: isFounding(l), price: priceFor(l), until: l.paid_until || null,
+    hiddenOn: until ? new Date(until + PLAN.graceDays * DAY).toISOString() : null
+  };
+}
+
+// New listings: free until the end of February 2027 while that lasts, and a
+// founding spot while the window is open and spots are left.
+async function setUpNewListing(db, listingId) {
+  await db.sql`
+    UPDATE listings SET
+      paid_until = CASE WHEN NOW()::timestamp < ${FREE_UNTIL}::timestamp THEN ${FREE_UNTIL}::timestamp ELSE NULL END,
+      membership = CASE WHEN NOW()::timestamp < ${FOUNDING_CLOSES}::timestamp
+                         AND (SELECT COUNT(*) FROM listings WHERE membership = 'founding') < ${PLAN.foundingLimit}
+                    THEN 'founding' ELSE membership END,
+      membership_until = NULL
+    WHERE id = ${listingId}
+  `;
+}
+
+module.exports = { FREE_UNTIL, FOUNDING_CLOSES, PLAN, isFounding, priceFor, stateOf, setUpNewListing };

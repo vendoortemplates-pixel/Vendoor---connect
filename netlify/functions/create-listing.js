@@ -1,6 +1,7 @@
 // Vendor (logged in): create a listing.
 const { getDb, rowsOf, json, parseBody, currentUser } = require('../lib/common');
 const readListing = require('../lib/listing-input');
+const { setUpNewListing } = require('../lib/listing-plan');
 
 exports.handler = async (event, context) => {
   if (event.httpMethod !== 'POST') return json(405, { error: 'Method Not Allowed' });
@@ -25,7 +26,10 @@ exports.handler = async (event, context) => {
               ${v.portfolio}, ${v.whatsapp}, ${v.instagram}, ${v.photo || null})
       RETURNING *
     `;
-    const listing = rowsOf(result)[0];
+    let listing = rowsOf(result)[0];
+    // Free launch period and founding spot, if they still apply.
+    await setUpNewListing(db, listing.id);
+    listing = rowsOf(await db.sql`SELECT * FROM listings WHERE id = ${listing.id}`)[0];
     // Reviews clients already left for this business (before it joined) now link to it.
     await db.sql`
       UPDATE reviews SET vendor_id = ${listing.id}

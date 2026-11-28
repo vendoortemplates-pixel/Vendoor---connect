@@ -11,6 +11,7 @@ exports.handler = async (event) => {
       SELECT l.id, l.business_name, l.category, l.city, l.price, l.description, l.portfolio,
              l.whatsapp, l.instagram, (l.photo_data_url IS NOT NULL AND l.photo_data_url <> '') AS has_photo, l.updated_at, l.created_at,
              (l.membership = 'founding' AND (l.membership_until IS NULL OR l.membership_until > NOW())) AS is_founding,
+             (l.paid_until IS NOT NULL AND l.paid_until > NOW()::timestamp - INTERVAL '7 days') AS is_live,
              (SELECT ROUND(AVG(rating)::numeric, 1) FROM reviews WHERE vendor_id = l.id AND status = 'approved' AND COALESCE(review_type, 'vendor') = 'vendor') AS avg_rating,
              (SELECT COUNT(*)::int FROM reviews WHERE vendor_id = l.id AND status = 'approved' AND COALESCE(review_type, 'vendor') = 'vendor') AS review_count
       FROM listings l
@@ -22,6 +23,9 @@ exports.handler = async (event) => {
     listing.avg_rating = listing.avg_rating === null ? 0 : Number(listing.avg_rating);
     listing.review_count = Number(listing.review_count || 0);
     listing.is_founding = !!listing.is_founding;
+    listing.is_live = !!listing.is_live;
+    // A paused listing keeps its reviews public, but not its contact buttons.
+    if (!listing.is_live) { listing.whatsapp = null; listing.instagram = null; listing.portfolio = null; }
     listing.photo_url = photoUrl(listing);
     delete listing.has_photo; delete listing.updated_at;
     return json(200, { listing }, PUBLIC_CACHE);

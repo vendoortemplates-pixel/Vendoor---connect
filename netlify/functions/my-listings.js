@@ -1,5 +1,6 @@
 // Vendor (logged in): their own listings, with rating summary.
 const { getDb, rowsOf, json, currentUser } = require('../lib/common');
+const { stateOf, PLAN } = require('../lib/listing-plan');
 
 exports.handler = async (event, context) => {
   const user = currentUser(context);
@@ -15,10 +16,11 @@ exports.handler = async (event, context) => {
         (SELECT COALESCE(SUM(count), 0)::int FROM listing_stats WHERE listing_id = l.id AND kind = 'whatsapp' AND day > CURRENT_DATE - 30) AS whatsapp_30d,
         (SELECT COALESCE(SUM(count), 0)::int FROM listing_stats WHERE listing_id = l.id AND kind = 'instagram' AND day > CURRENT_DATE - 30) AS instagram_30d,
         (SELECT COALESCE(SUM(count), 0)::int FROM listing_stats WHERE listing_id = l.id AND kind = 'website' AND day > CURRENT_DATE - 30) AS website_30d,
-        (l.featured_until IS NOT NULL AND l.featured_until > NOW()) AS is_featured
+        (SELECT COUNT(*)::int FROM package_orders o WHERE o.listing_id = l.id) AS payments
       FROM listings l WHERE l.vendor_id = ${user.sub} ORDER BY l.created_at DESC
     `;
-    return json(200, { listings: rowsOf(result) });
+    const listings = rowsOf(result).map(l => Object.assign(l, { plan: stateOf(l, Number(l.payments) > 0) }));
+    return json(200, { listings, planRules: PLAN });
   } catch (err) {
     console.error('my-listings error:', err);
     return json(500, { error: 'Something went wrong loading your listings.' });

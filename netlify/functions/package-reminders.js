@@ -1,63 +1,71 @@
-// Runs every morning (see netlify.toml). Emails vendors whose package is
-// about to end, and once more when it has ended, each with a one-click renew
-// link. Nothing is charged automatically: when the end date passes, the
-// badge or sponsored placement stops showing on its own because every
-// listing query checks the date.
+// Runs every morning (see netlify.toml) for the vendor listing plan.
+//   7 days before a listing's month ends:  reminder with a one-tap pay link
+//   the day before:                        last reminder
+//   the day it ends:                       "payment due", still listed for 7 days
+//   7 days after it ends:                  listing paused (hidden, never deleted),
+//                                          founding rate ended, one last email
+// Nothing is ever charged automatically. Each email is sent once per month.
 const { getDb, rowsOf } = require('../lib/common');
-const { PACKAGES, renewLink } = require('../lib/packages');
+const { renewLink } = require('../lib/packages');
 const { sendPackageEmail } = require('../lib/email');
+const { PLAN, priceFor, isFounding } = require('../lib/listing-plan');
 
-const RANK = { '': 0, soon: 1, last: 2, ended: 3 };
+const RANK = { soon: 1, last: 2, ended: 3, paused: 4 };
 const DAY = 24 * 3600 * 1000;
 
-function stageFor(until, firstNoticeDays) {
+function stageFor(until) {
   const left = (new Date(until).getTime() - Date.now()) / DAY;
-  if (left <= 0) return left > -3 ? 'ended' : null; // only tell them in the first few days after
-  if (left <= 1.5) return 'last';
-  if (left <= firstNoticeDays) return 'soon';
+  if (left > 7) return null;
+  if (left > 1.5) return 'soon';
+  if (left > 0) return 'last';
+  if (left > -PLAN.graceDays) return 'ended';
+  if (left > -(PLAN.graceDays + 3)) return 'paused';
   return null;
 }
 
 async function run() {
   const db = getDb();
   const sent = [];
-  // Sponsored placements (30 days): first reminder 5 days before.
-  const featured = rowsOf(await db.sql`
-    SELECT id, business_name, vendor_email, featured_until AS until, featured_package AS pkg, featured_reminded AS reminded
-    FROM listings
-    WHERE featured_until IS NOT NULL AND featured_until > NOW() - INTERVAL '3 days' AND featured_until < NOW() + INTERVAL '5 days'
-  `);
-  // Founding membership (12 months): first reminder 14 days before.
-  const founding = rowsOf(await db.sql`
-    SELECT id, business_name, vendor_email, membership_until AS until, 'founding' AS pkg, membership_reminded AS reminded
-    FROM listings
-    WHERE membership = 'founding' AND membership_until IS NOT NULL
-      AND membership_until > NOW() - INTERVAL '3 days' AND membership_until < NOW() + INTERVAL '14 days'
-  `);
-  const jobs = featured.map(l => ({ l, kind: 'featured', first: 5 })).concat(founding.map(l => ({ l, kind: 'founding', first: 14 })));
+  // Founding rates end for listings unpaid for more than the grace period.
+  const lost = rowsOf(await db.sql`
+    UPDATE listings SET membership = NULL, membership_until = NULL
+    WHERE membership = 'founding' AND paid_until IS NOT NULL
+      AND paid_until < NOW()::timestamp - (${String(PLAN.graceDays)} || ' days')::interval
+    RETURNING id
+  `).map(r => r.id);
 
-  for (const { l, kind, first } of jobs) {
-    const stage = stageFor(l.until, first);
-    if (!stage || RANK[stage] <= RANK[l.reminded || '']) continue;
-    const pkgKey = PACKAGES[l.pkg] ? l.pkg : 'spotlight';
-    const pkg = PACKAGES[pkgKey];
+  const due = rowsOf(await db.sql`
+    SELECT l.id, l.business_name, l.vendor_email, l.paid_until, l.membership, l.membership_until, l.plan_reminded, l.status,
+           (SELECT COUNT(*)::int FROM package_orders o WHERE o.listing_id = l.id) AS payments
+    FROM listings l
+    WHERE l.paid_until IS NOT NULL AND COALESCE(l.status, 'active') = 'active'
+      AND l.paid_until < NOW()::timestamp + INTERVAL '7 days'
+      AND l.paid_until > NOW()::timestamp - (${String(PLAN.graceDays + 3)} || ' days')::interval
+  `);
+  for (const l of due) {
+    const stage = stageFor(l.paid_until);
+    if (!stage) continue;
+    const period = new Date(l.paid_until).toISOString().slice(0, 10);
+    const [prevPeriod, prevStage] = String(l.plan_reminded || '').split(':');
+    if (prevPeriod === period && RANK[prevStage] >= RANK[stage]) continue;
     const r = await sendPackageEmail(stage, {
-      to: l.vendor_email, businessName: l.business_name, packageName: pkg.name, price: pkg.price,
-      term: pkg.term, until: l.until, renewUrl: renewLink(l.id, pkgKey)
+      to: l.vendor_email, businessName: l.business_name, price: priceFor(l), founding: isFounding(l),
+      lostFounding: lost.indexOf(l.id) !== -1, free: Number(l.payments) === 0,
+      until: l.paid_until, hiddenOn: new Date(new Date(l.paid_until).getTime() + PLAN.graceDays * DAY),
+      renewUrl: renewLink(l.id, 'listing')
     });
     if (!r.ok) { console.error('reminder failed', l.id, stage, r.error); continue; }
-    if (kind === 'featured') await db.sql`UPDATE listings SET featured_reminded = ${stage} WHERE id = ${l.id}`;
-    else await db.sql`UPDATE listings SET membership_reminded = ${stage} WHERE id = ${l.id}`;
-    sent.push(l.id + ':' + kind + ':' + stage);
+    await db.sql`UPDATE listings SET plan_reminded = ${period + ':' + stage} WHERE id = ${l.id}`;
+    sent.push(l.id + ':' + stage);
   }
-  return sent;
+  return { sent, foundingEnded: lost };
 }
 
 exports.handler = async () => {
   try {
-    const sent = await run();
-    console.log('package-reminders sent', sent.length, sent.join(', '));
-    return { statusCode: 200, body: JSON.stringify({ sent }) };
+    const out = await run();
+    console.log('package-reminders', JSON.stringify(out));
+    return { statusCode: 200, body: JSON.stringify(out) };
   } catch (err) {
     console.error('package-reminders error:', err);
     return { statusCode: 500, body: 'error' };

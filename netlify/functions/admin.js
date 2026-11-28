@@ -4,7 +4,7 @@
 //   POST { action: 'approve'|'reject'|'delete', reviewId }
 //   POST { action: 'hide'|'show', listingId }
 //   POST { action: 'resend-email', reference }
-//   POST { action: 'founding-on'|'founding-off'|'feature'|'unfeature', listingId, days? }
+//   POST { action: 'founding-on'|'founding-off'|'add-month', listingId }
 //   POST { action: 'inquiry-status', inquiryId, status }
 //   POST { action: 'resolve-dispute', reviewId }
 //   POST { action: 'mark-verified', reviewId }  (owner checked the event herself)
@@ -35,7 +35,7 @@ exports.handler = async (event, context) => {
             (SELECT COUNT(*)::int FROM package_orders) AS package_orders,
             (SELECT COUNT(*)::int FROM membership_inquiries WHERE status = 'new') AS new_inquiries,
             (SELECT COUNT(*)::int FROM listings WHERE membership = 'founding') AS founding_members,
-            (SELECT COUNT(*)::int FROM listings WHERE featured_until > NOW()) AS featured_now,
+            (SELECT COUNT(*)::int FROM listings WHERE COALESCE(status, 'active') = 'active' AND (paid_until IS NULL OR paid_until < NOW()::timestamp - INTERVAL '7 days')) AS featured_now,
             (SELECT COUNT(*)::int FROM liaison_requests WHERE status = 'new') AS new_liaison,
             (SELECT COUNT(*)::int FROM messages WHERE status = 'new') AS new_messages,
             (SELECT COUNT(*)::int FROM reviews WHERE status = 'approved' AND disputed_at IS NOT NULL AND dispute_resolved_at IS NULL) AS open_disputes,
@@ -79,7 +79,8 @@ exports.handler = async (event, context) => {
       if (view === 'listings') {
         const rows = rowsOf(await db.sql`
           SELECT l.id, l.business_name, l.category, l.city, l.vendor_email, COALESCE(l.status, 'active') AS status, l.created_at,
-                 l.membership, l.membership_until, l.featured_until,
+                 l.membership, l.membership_until, l.featured_until, l.paid_until,
+                 (SELECT COUNT(*)::int FROM package_orders o WHERE o.listing_id = l.id) AS payments,
                  (SELECT COALESCE(SUM(count), 0)::int FROM listing_stats WHERE listing_id = l.id AND kind = 'view' AND day > CURRENT_DATE - 30) AS views_30d,
                  (SELECT COALESCE(SUM(count), 0)::int FROM listing_stats WHERE listing_id = l.id AND kind <> 'view' AND day > CURRENT_DATE - 30) AS clicks_30d
           FROM listings l ORDER BY l.created_at DESC LIMIT 500
@@ -197,7 +198,15 @@ exports.handler = async (event, context) => {
       if (listingId && data.action === 'founding-on') {
         const n = rowsOf(await db.sql`SELECT COUNT(*)::int AS n FROM listings WHERE membership = 'founding' AND (membership_until IS NULL OR membership_until > NOW()) AND id <> ${listingId}`)[0];
         if (Number(n.n) >= FOUNDING_LIMIT) return json(400, { error: 'All ' + FOUNDING_LIMIT + ' founding spots are taken.' });
-        await db.sql`UPDATE listings SET membership = 'founding', membership_reminded = NULL, membership_until = NOW() + INTERVAL '12 months' WHERE id = ${listingId}`;
+        await db.sql`UPDATE listings SET membership = 'founding', membership_reminded = NULL, membership_until = NULL WHERE id = ${listingId}`;
+        return json(200, { ok: true });
+      }
+      if (listingId && data.action === 'add-month') {
+        // For a payment made outside the site (e.g. a direct bank transfer).
+        await db.sql`
+          UPDATE listings SET plan_reminded = NULL,
+            paid_until = GREATEST(COALESCE(paid_until, NOW()::timestamp), NOW()::timestamp) + INTERVAL '1 month'
+          WHERE id = ${listingId}`;
         return json(200, { ok: true });
       }
       if (listingId && data.action === 'founding-off') {

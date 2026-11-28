@@ -62,9 +62,9 @@
                 <li class="has-dropdown">
                     <a href="vendor-portal.html">For vendors</a>
                     <div class="dropdown-menu">
-                        <a href="vendor-portal.html?signup=1" class="dropdown-item">List your business free</a>
+                        <a href="vendor-portal.html?signup=1" class="dropdown-item">List your business</a>
                         <a href="vendor-portal.html" class="dropdown-item">Vendor dashboard</a>
-                        <a href="vendor-memberships.html" class="dropdown-item dropdown-item-custom">Memberships &amp; promotion</a>
+                        <a href="vendor-memberships.html" class="dropdown-item dropdown-item-custom">Plan &amp; pricing</a>
                     </div>
                 </li>
                 <li><a href="about.html">About</a></li>
@@ -100,9 +100,9 @@
                     <span class="drawer-caret">&#9662;</span>
                 </button>
                 <ul class="drawer-submenu">
-                    <li><a href="vendor-portal.html?signup=1">List your business free</a></li>
+                    <li><a href="vendor-portal.html?signup=1">List your business</a></li>
                     <li><a href="vendor-portal.html">Vendor dashboard</a></li>
-                    <li><a href="vendor-memberships.html">Memberships &amp; promotion</a></li>
+                    <li><a href="vendor-memberships.html">Plan &amp; pricing</a></li>
                 </ul>
             </li>
             <li><a href="about.html">About</a></li>
@@ -308,7 +308,7 @@
             <div><h3>Checked before publishing</h3><p>Our team reads every review before it goes live and declines anything fake, abusive or off-topic.</p></div>
             <div><h3>Vendors can reply</h3><p>Every vendor can respond publicly, so you hear both sides of the story.</p></div>
             <div><h3>Vendors can't hide reviews</h3><p>A vendor can confirm the event or ask to follow up with the client, but only our team decides what is published.</p></div>
-            <div><h3>Never for sale</h3><p>No one can pay to remove, hide or change a review. Sponsored vendors are always clearly labelled.</p></div>
+            <div><h3>Never for sale</h3><p>No one can pay to remove, hide or change a review. Paying for a listing never changes a vendor's reviews.</p></div>
         </div>
     </section>
 
@@ -332,9 +332,9 @@
             <div>
                 <h4>For vendors</h4>
                 <ul>
-                    <li><a href="vendor-portal.html?signup=1">List your business free</a></li>
+                    <li><a href="vendor-portal.html?signup=1">List your business</a></li>
                     <li><a href="vendor-portal.html">Vendor dashboard</a></li>
-                    <li><a href="vendor-memberships.html">Memberships &amp; promotion</a></li>
+                    <li><a href="vendor-memberships.html">Plan &amp; pricing</a></li>
                 </ul>
             </div>
             <div>
@@ -451,7 +451,7 @@
 
         // ----- CAN'T FIND YOUR VENDOR: recommend them, or share us with them -----
         (function () {
-            var shareText = 'Hi! I\'d love to leave you a review on Vendoor Connect, where clients in Nigeria and abroad find and review event, beauty and hospitality vendors. Listing your business is free: https://vendoorconnect.com/vendor-memberships.html';
+            var shareText = 'Hi! I\'d love to leave you a review on Vendoor Connect, where clients in Nigeria and abroad find and review event, beauty and hospitality vendors. Listing is free until 28 February 2027: https://vendoorconnect.com/vendor-memberships.html';
             $('refShare').href = 'https://wa.me/?text=' + encodeURIComponent(shareText);
             if (location.hash === '#refer') { $('refer').open = true; }
             $('refSend').addEventListener('click', function () {

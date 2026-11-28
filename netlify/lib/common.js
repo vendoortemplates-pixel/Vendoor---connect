@@ -87,7 +87,12 @@ async function ensureSchema(base) {
         token TEXT NOT NULL UNIQUE, created_at TIMESTAMP NOT NULL DEFAULT NOW(), unsubscribed_at TIMESTAMP)`,
     () => base.sql`CREATE TABLE IF NOT EXISTS digest_runs (id SERIAL PRIMARY KEY, sent_at TIMESTAMP NOT NULL DEFAULT NOW(), listing_ids TEXT, recipients INTEGER NOT NULL DEFAULT 0)`,
     () => base.sql`ALTER TABLE messages ADD COLUMN IF NOT EXISTS listing_id INTEGER`,
-    () => base.sql`ALTER TABLE messages ADD COLUMN IF NOT EXISTS notified_at TIMESTAMP`
+    () => base.sql`ALTER TABLE messages ADD COLUMN IF NOT EXISTS notified_at TIMESTAMP`,
+    () => base.sql`ALTER TABLE listings ADD COLUMN IF NOT EXISTS paid_until TIMESTAMP`,
+    () => base.sql`ALTER TABLE listings ADD COLUMN IF NOT EXISTS plan_reminded TEXT`,
+    () => base.sql`UPDATE listings SET paid_until = TIMESTAMP '2027-02-28 22:59:59' WHERE paid_until IS NULL AND NOW()::timestamp < TIMESTAMP '2027-02-28 22:59:59'`,
+    () => base.sql`UPDATE listings SET membership = 'founding', membership_until = NULL
+        WHERE NOW()::timestamp < TIMESTAMP '2027-01-31 22:59:59' AND id IN (SELECT id FROM listings ORDER BY created_at LIMIT 50)`
   ];
   const probe = await base.sql`
     SELECT
@@ -106,13 +111,14 @@ async function ensureSchema(base) {
       (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_name = 'reviews' AND column_name IN ('event_date','event_area','service_provided','reviewer_phone','order_reference','verification','vendor_asked_at','vendor_responded_at','vendor_response_note','invite_id','verified_at')) AS rv,
       (SELECT COUNT(*)::int FROM information_schema.tables WHERE table_name = 'review_invites') AS ri,
       (SELECT COUNT(*)::int FROM information_schema.tables WHERE table_name IN ('subscribers','digest_runs')) AS sd,
-      (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_name = 'messages' AND column_name IN ('listing_id','notified_at')) AS mn
+      (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_name = 'messages' AND column_name IN ('listing_id','notified_at')) AS mn,
+      (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_name = 'listings' AND column_name IN ('paid_until','plan_reminded')) AS lp
   `;
   const p = rowsOf(probe)[0] || {};
   if (Number(p.r) === 7 && Number(p.l) === 3 && Number(p.o) === 1 && Number(p.e) === 2 && Number(p.t) === 1
       && Number(p.m) === 3 && Number(p.d) === 3 && Number(p.s) === 3
       && Number(p.fp) === 3 && Number(p.po) === 5 && Number(p.oi) === 2 && Number(p.rn) === 3
-      && Number(p.rv) === 11 && Number(p.ri) === 1 && Number(p.sd) === 2 && Number(p.mn) === 2) return;
+      && Number(p.rv) === 11 && Number(p.ri) === 1 && Number(p.sd) === 2 && Number(p.mn) === 2 && Number(p.lp) === 2) return;
   for (const step of steps) {
     try { await step(); } catch (e) { console.error('ensureSchema step failed:', e && e.message); }
   }

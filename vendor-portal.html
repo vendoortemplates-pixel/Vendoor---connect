@@ -252,9 +252,9 @@
                 <li class="has-dropdown">
                     <a href="vendor-portal.html">For vendors</a>
                     <div class="dropdown-menu">
-                        <a href="vendor-portal.html?signup=1" class="dropdown-item">List your business free</a>
+                        <a href="vendor-portal.html?signup=1" class="dropdown-item">List your business</a>
                         <a href="vendor-portal.html" class="dropdown-item">Vendor dashboard</a>
-                        <a href="vendor-memberships.html" class="dropdown-item dropdown-item-custom">Memberships &amp; promotion</a>
+                        <a href="vendor-memberships.html" class="dropdown-item dropdown-item-custom">Plan &amp; pricing</a>
                     </div>
                 </li>
                 <li><a href="about.html">About</a></li>
@@ -290,9 +290,9 @@
                     <span class="drawer-caret">&#9662;</span>
                 </button>
                 <ul class="drawer-submenu">
-                    <li><a href="vendor-portal.html?signup=1">List your business free</a></li>
+                    <li><a href="vendor-portal.html?signup=1">List your business</a></li>
                     <li><a href="vendor-portal.html">Vendor dashboard</a></li>
-                    <li><a href="vendor-memberships.html">Memberships &amp; promotion</a></li>
+                    <li><a href="vendor-memberships.html">Plan &amp; pricing</a></li>
                 </ul>
             </li>
             <li><a href="about.html">About</a></li>
@@ -309,7 +309,7 @@
 <div id="loginView">
     <section class="page-header">
         <h1 id="authHeading">For vendors</h1>
-        <p>List your business for free, show your work and receive reviews from the clients you have served.</p>
+        <p>List your business, show your work and receive reviews from the clients you have served.</p>
     </section>
 
     <section class="login-section">
@@ -336,13 +336,13 @@
     <section class="grow-section">
         <div class="grow-inner">
             <h2>Grow your business with Vendoor Connect</h2>
-            <p>Your next client should be able to find you beyond social media. Every business can list for free and receive reviews from clients. When you want more visibility, choose an optional Founding Vendor Membership or a sponsored placement on our homepage and social media.</p>
+            <p>Your next client should be able to find you beyond social media. One plan gives you a full profile, direct WhatsApp and Instagram contact, verified reviews and a dashboard of your enquiries.</p>
             <ul class="grow-points">
-                <li><strong>Founding Vendor Membership</strong><span>₦30,000 for 12 months, first 50 businesses only</span></li>
-                <li><strong>Homepage Spotlight</strong><span>₦15,000 per month, limited spots</span></li>
-                <li><strong>Website + Instagram Feature</strong><span>₦25,000 per month</span></li>
+                <li><strong>Free until 28 February 2027</strong><span>for every business listed before then</span></li>
+                <li><strong>Founding rate</strong><span>&#8358;20,000 a month, locked in for our first 50 vendors or anyone listed by 31 January 2027</span></li>
+                <li><strong>Standard rate</strong><span>&#8358;25,000 a month, paid by bank transfer, card or USSD</span></li>
             </ul>
-            <a href="vendor-memberships.html" class="btn">Explore vendor memberships</a>
+            <a href="vendor-memberships.html" class="btn">See the plan</a>
         </div>
     </section>
 </div>
@@ -387,17 +387,17 @@
                 <p class="loading-note" id="loadingNote">Loading your listings...</p>
                 <div id="emptyState" class="empty-state" style="display:none;">
                     <h3>Create your first listing</h3>
-                    <p>Add your business name, city, starting price and a photo of your work. It appears in the vendor directory as soon as you save it.</p>
+                    <p>Add your business name, city, starting price and a photo of your work. It appears in the vendor directory as soon as you save it, free until 28 February 2027.</p>
                 </div>
 
                 <div id="listingsGrid" class="listings-grid"></div>
 
                 <div class="dash-grow" id="dashGrow" style="display:none;">
                     <div>
-                        <h3>Want more clients to see your business?</h3>
-                        <p>Founding vendors get a badge, priority placement in the directory and homepage features. Only 50 spots.</p>
+                        <h3>Your listing plan</h3>
+                        <p>Free until 28 February 2027, then one simple monthly price.</p>
                     </div>
-                    <a href="vendor-memberships.html" class="btn-small">Explore vendor memberships</a>
+                    <a href="vendor-memberships.html" class="btn-small">See the plan</a>
                 </div>
 
                 <div class="listing-form-overlay" id="listingFormOverlay">
@@ -530,9 +530,9 @@
             <div>
                 <h4>For vendors</h4>
                 <ul>
-                    <li><a href="vendor-portal.html?signup=1">List your business free</a></li>
+                    <li><a href="vendor-portal.html?signup=1">List your business</a></li>
                     <li><a href="vendor-portal.html">Vendor dashboard</a></li>
-                    <li><a href="vendor-memberships.html">Memberships &amp; promotion</a></li>
+                    <li><a href="vendor-memberships.html">Plan &amp; pricing</a></li>
                 </ul>
             </div>
             <div>
@@ -779,35 +779,24 @@
     });
 
     // ----- LISTINGS -----
-    // ----- PACKAGES (pay once, runs for a set time, never renews by itself) -----
-    var PACKAGES = window.VENDOOR.PACKAGES;
-    var foundingLeft = null;
-    var wantPackage = PACKAGES[params.get('buy')] ? params.get('buy') : null;
-    VC.getJSON('/.netlify/functions/membership-inquiry').then(function (j) {
-        if (typeof j.foundingLeft === 'number') { foundingLeft = j.foundingLeft; if (myListings.length) renderListings(); }
-    }).catch(function () {});
-
-    function pkgButton(listingId, key, label) {
-        var p = PACKAGES[key];
-        return '<button type="button" class="pkg-buy" data-id="' + listingId + '" data-pkg="' + key + '">' +
-            '<span>' + esc(label || p.name) + '</span><strong>' + VC.naira(p.price) + ' <em>/ ' + esc(p.term) + '</em></strong></button>';
-    }
-    function packageBox(l, isFounding) {
-        if (l.status === 'hidden') return '';
-        var rows = [];
-        if (l.is_featured) {
-            var cur = PACKAGES[l.featured_package] ? l.featured_package : 'spotlight';
-            rows.push('<p class="pkg-live">' + esc(PACKAGES[cur].name) + ' is live until <strong>' + esc(VC.date(l.featured_until)) + '</strong></p>');
-            rows.push(pkgButton(l.id, cur, 'Add 30 more days'));
-            if (cur === 'spotlight') rows.push(pkgButton(l.id, 'spotlight_instagram', 'Add 30 days with Instagram'));
-        } else {
-            rows.push(pkgButton(l.id, 'spotlight'));
-            rows.push(pkgButton(l.id, 'spotlight_instagram'));
-        }
-        if (isFounding) rows.push(pkgButton(l.id, 'founding', 'Add 12 more months as a Founding Vendor'));
-        else if (foundingLeft !== 0) rows.push(pkgButton(l.id, 'founding', 'Become a Founding Vendor' + (foundingLeft ? ' (' + foundingLeft + ' spots left)' : '')));
-        return '<div class="pkg-box"><h4>Get seen by more clients</h4>' + rows.join('') +
-            '<p class="pkg-note">Pay once with card, transfer or USSD. It switches on straight away and never charges you again by itself. We\'ll email you before it ends. <a href="vendor-memberships.html" target="_blank" rel="noopener">What\'s included</a></p>' +
+    // ----- LISTING PLAN (one plan, paid monthly, never charged automatically) -----
+    var PLAN = window.VENDOOR.LISTING;
+    var wantPackage = params.get('buy') ? 'listing' : null;
+    function planBox(l) {
+        if (l.status === 'hidden' || !l.plan) return '';
+        var p = l.plan, price = VC.naira(p.price);
+        var rate = p.founding ? '<span class="badge-founding">Founding rate</span> ' + price + ' a month, locked in' : price + ' a month';
+        var line = {
+            free: 'Free until <strong>' + esc(VC.date(p.until)) + '</strong>. Then ' + rate + '.',
+            active: 'Paid until <strong>' + esc(VC.date(p.until)) + '</strong>. ' + rate + '.',
+            grace: '<strong>Payment due.</strong> Your month ended on ' + esc(VC.date(p.until)) + '. Pay by <strong>' + esc(VC.date(p.hiddenOn)) + '</strong> to stay in the directory' + (p.founding ? ' and keep your founding rate' : '') + '.',
+            paused: '<strong>Paused.</strong> Your listing is hidden from the directory. Your profile and reviews are saved: pay to go live again.',
+            unpaid: '<strong>Not live yet.</strong> Pay for your first month to appear in the directory.'
+        }[p.status];
+        var label = { free: 'Pay ahead for the month after', active: 'Pay ahead for next month', grace: 'Pay now', paused: 'Pay and go live again', unpaid: 'Pay and go live' }[p.status];
+        return '<div class="pkg-box plan-box plan-' + p.status + '"><h4>Your plan</h4><p class="pkg-live">' + line + '</p>' +
+            '<button type="button" class="pkg-buy" data-id="' + l.id + '" data-pkg="listing"><span>' + esc(label) + '</span><strong>' + price + ' <em>/ 1 month</em></strong></button>' +
+            '<p class="pkg-note">Pay by bank transfer, card or USSD. Nothing is ever charged automatically, and we email you a week before each month is due. <a href="vendor-memberships.html" target="_blank" rel="noopener">How the plan works</a></p>' +
             '<p class="error-msg pkg-error" role="alert"></p></div>';
     }
     function buyPackage(btn) {
@@ -843,8 +832,8 @@
             (function check() {
                 VC.getJSON('/.netlify/functions/package-verify?reference=' + encodeURIComponent(ref)).then(function (d) {
                     if (d.ok) {
-                        banner('<strong>Payment confirmed.</strong> ' + esc(d.packageName) + (d.businessName ? ' for ' + esc(d.businessName) : '') +
-                            ' is live until <strong>' + esc(VC.date(d.until)) + '</strong>. We\'ve emailed you a receipt.', 'ok');
+                        banner('<strong>Payment confirmed. Thank you.</strong> ' + (d.businessName ? esc(d.businessName) + ' is' : 'Your listing is') +
+                            ' listed until <strong>' + esc(VC.date(d.until)) + '</strong>. We\'ve emailed you a receipt.', 'ok');
                         if (identity.currentUser()) loadListings();
                     } else if (++tries < 4) setTimeout(check, 2500);
                     else banner('We couldn\'t confirm this payment yet. If money left your account, don\'t pay again: reply to your Paystack receipt or email vendoor.templates@gmail.com with reference <strong>' + esc(ref) + '</strong> and we\'ll sort it out.', 'warn');
@@ -855,9 +844,8 @@
             })();
         } else if (renewError) {
             var msg = {
-                expired: 'That renew link has expired. Log in below and choose your package on your listing.',
+                expired: 'That payment link has expired. Log in below and pay from your listing.',
                 missing: 'We couldn\'t find that listing. Log in to see your listings.',
-                full: 'All founding spots are taken, so this membership can\'t be renewed. Homepage Spotlight is still available on your listing.',
                 failed: 'The secure checkout couldn\'t open just now. Log in below and try again from your listing.'
             }[renewError] || 'Something went wrong. Log in below and try again from your listing.';
             banner(msg, 'warn');
@@ -900,10 +888,7 @@
                 ? '<p class="listing-rating">' + VC.stars(l.avg_rating) + ' <span>' + Number(l.avg_rating).toFixed(1) + ' (' + count + ')</span></p>'
                 : '<p class="listing-rating listing-rating-none">No reviews yet' + (Number(l.pending_count) ? ', ' + l.pending_count + ' awaiting approval' : '') + '</p>';
             var hidden = l.status === 'hidden' ? '<p class="error-msg show">This listing is hidden from the directory. Contact us for details.</p>' : '';
-            var isFounding = l.membership === 'founding' && (!l.membership_until || new Date(l.membership_until) > new Date());
-            var plan = '';
-            if (isFounding) plan += '<p class="dash-plan"><span class="badge-founding">Founding Vendor</span>' + (l.membership_until ? ' until ' + esc(VC.date(l.membership_until)) : '') + '</p>';
-            if (l.is_featured) plan += '<p class="dash-plan"><span class="badge-sponsored">Sponsored</span></p>';
+            var plan = (l.plan && l.plan.founding) ? '<p class="dash-plan"><span class="badge-founding">Founding Vendor</span></p>' : '';
             var stats = '<div class="dash-stats" title="Last 30 days">' +
                 '<span><strong>' + Number(l.views_30d || 0) + '</strong>profile views</span>' +
                 '<span><strong>' + Number(l.whatsapp_30d || 0) + '</strong>WhatsApp clicks</span>' +
@@ -919,7 +904,7 @@
                     '<span class="listing-price">From ' + VC.naira(l.price) + '</span>' +
                     stats +
                     '<div class="listing-links"><a href="vendor-profile.html?id=' + l.id + '" target="_blank" rel="noopener">View public profile</a></div>' +
-                    packageBox(l, isFounding) +
+                    planBox(l) +
                     '<div class="listing-actions">' +
                         '<button class="btn-edit" data-id="' + l.id + '">Edit</button>' +
                         '<button class="btn-delete" data-id="' + l.id + '">Delete</button>' +
@@ -933,7 +918,7 @@
             btn.addEventListener('click', function () { buyPackage(btn); });
         });
         if (wantPackage) {
-            var target = grid.querySelector('.pkg-buy[data-pkg="' + wantPackage + '"]');
+            var target = grid.querySelector('.pkg-buy');
             wantPackage = null;
             if (target) {
                 target.classList.add('pkg-highlight');
