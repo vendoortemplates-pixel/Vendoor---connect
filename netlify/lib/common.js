@@ -67,7 +67,27 @@ async function ensureSchema(base) {
     () => base.sql`CREATE TABLE IF NOT EXISTS vendor_welcomes (email TEXT PRIMARY KEY, sent_at TIMESTAMP NOT NULL DEFAULT NOW())`,
     () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS published_email_at TIMESTAMP`,
     () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS info_requested_at TIMESTAMP`,
-    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS info_note TEXT`
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS info_note TEXT`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS event_date TEXT`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS event_area TEXT`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS service_provided TEXT`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS reviewer_phone TEXT`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS order_reference TEXT`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS verification TEXT`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS vendor_asked_at TIMESTAMP`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS vendor_responded_at TIMESTAMP`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS vendor_response_note TEXT`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS invite_id INTEGER`,
+    () => base.sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS verified_at TIMESTAMP`,
+    () => base.sql`CREATE TABLE IF NOT EXISTS review_invites (
+        id SERIAL PRIMARY KEY, token TEXT NOT NULL UNIQUE, review_type TEXT NOT NULL DEFAULT 'vendor', listing_id INTEGER,
+        client_name TEXT NOT NULL, client_email TEXT NOT NULL, event_type TEXT, event_date TEXT, event_area TEXT,
+        service_provided TEXT, created_by TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW(), used_at TIMESTAMP, review_id INTEGER)`,
+    () => base.sql`CREATE TABLE IF NOT EXISTS subscribers (id SERIAL PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT, source TEXT,
+        token TEXT NOT NULL UNIQUE, created_at TIMESTAMP NOT NULL DEFAULT NOW(), unsubscribed_at TIMESTAMP)`,
+    () => base.sql`CREATE TABLE IF NOT EXISTS digest_runs (id SERIAL PRIMARY KEY, sent_at TIMESTAMP NOT NULL DEFAULT NOW(), listing_ids TEXT, recipients INTEGER NOT NULL DEFAULT 0)`,
+    () => base.sql`ALTER TABLE messages ADD COLUMN IF NOT EXISTS listing_id INTEGER`,
+    () => base.sql`ALTER TABLE messages ADD COLUMN IF NOT EXISTS notified_at TIMESTAMP`
   ];
   const probe = await base.sql`
     SELECT
@@ -82,12 +102,17 @@ async function ensureSchema(base) {
       (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_name = 'listings' AND column_name IN ('featured_package','featured_reminded','membership_reminded')) AS fp,
       (SELECT COUNT(*)::int FROM information_schema.tables WHERE table_name IN ('package_orders','messages','site_views','site_visitors','vendor_welcomes')) AS po,
       (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_name = 'orders' AND column_name IN ('items','resent_at')) AS oi,
-      (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_name = 'reviews' AND column_name IN ('published_email_at','info_requested_at','info_note')) AS rn
+      (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_name = 'reviews' AND column_name IN ('published_email_at','info_requested_at','info_note')) AS rn,
+      (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_name = 'reviews' AND column_name IN ('event_date','event_area','service_provided','reviewer_phone','order_reference','verification','vendor_asked_at','vendor_responded_at','vendor_response_note','invite_id','verified_at')) AS rv,
+      (SELECT COUNT(*)::int FROM information_schema.tables WHERE table_name = 'review_invites') AS ri,
+      (SELECT COUNT(*)::int FROM information_schema.tables WHERE table_name IN ('subscribers','digest_runs')) AS sd,
+      (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_name = 'messages' AND column_name IN ('listing_id','notified_at')) AS mn
   `;
   const p = rowsOf(probe)[0] || {};
   if (Number(p.r) === 7 && Number(p.l) === 3 && Number(p.o) === 1 && Number(p.e) === 2 && Number(p.t) === 1
       && Number(p.m) === 3 && Number(p.d) === 3 && Number(p.s) === 3
-      && Number(p.fp) === 3 && Number(p.po) === 5 && Number(p.oi) === 2 && Number(p.rn) === 3) return;
+      && Number(p.fp) === 3 && Number(p.po) === 5 && Number(p.oi) === 2 && Number(p.rn) === 3
+      && Number(p.rv) === 11 && Number(p.ri) === 1 && Number(p.sd) === 2 && Number(p.mn) === 2) return;
   for (const step of steps) {
     try { await step(); } catch (e) { console.error('ensureSchema step failed:', e && e.message); }
   }
@@ -212,4 +237,8 @@ const FOUNDING_LIMIT = 50;
 const FEATURED_LIMIT = 5;
 const STAT_KINDS = ['view', 'whatsapp', 'instagram', 'website'];
 
-module.exports = { PUBLIC_CACHE, photoUrl, FEATURED_LIMIT, FOUNDING_LIMIT, STAT_KINDS, getDb, rowsOf, json, parseBody, currentUser, isAdmin, clean, safeUrl, normalizePhone, ipHash, CATEGORIES, validPhoto };
+// Review verification states that count as a verified client.
+const VERIFIED_STATES = ['confirmed', 'invited', 'client_match', 'verified'];
+function newToken() { return crypto.randomBytes(18).toString('base64url'); }
+
+module.exports = { VERIFIED_STATES, newToken, PUBLIC_CACHE, photoUrl, FEATURED_LIMIT, FOUNDING_LIMIT, STAT_KINDS, getDb, rowsOf, json, parseBody, currentUser, isAdmin, clean, safeUrl, normalizePhone, ipHash, CATEGORIES, validPhoto };

@@ -25,6 +25,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..600;1,6..96,400..500&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="editorial.css">
+    <link rel="stylesheet" href="finish.css">
 <style>
 /* ===== VENDOR PORTAL — extends your existing style.css tokens/classes ===== */
 .login-section {
@@ -464,14 +465,44 @@
 
             <!-- REVIEWS TAB -->
             <div id="tabReviews" style="display:none;">
-                <div class="share-box" id="shareBox" style="display:none;">
-                    <strong>Ask your clients for a review.</strong> Send them this link. It opens the review form with your business already filled in.
-                    <input type="text" id="shareLink" readonly>
+                <div class="vc-waiting" id="waitingBox" hidden>
+                    <h3>Waiting for your response</h3>
+                    <p class="form-note">Every review on Vendoor Connect is tied to a real event. Confirm the event if this was your client, or follow up with the client if you'd like to talk it through first. Reviews can't be removed by vendors; our team makes the final decision.</p>
+                    <div id="waitingList"></div>
+                </div>
+
+                <div class="share-box vc-invite" id="shareBox" style="display:none;">
+                    <h3>Ask a client for a review</h3>
+                    <p class="form-note">Send a review link for a specific event. Reviews from these links are already verified, because you've confirmed the booking.</p>
+                    <form id="inviteForm" novalidate>
+                        <div id="inviteListingRow" hidden>
+                            <label class="field-label" for="invListing">Listing</label>
+                            <select id="invListing"></select>
+                        </div>
+                        <div class="form-row-2">
+                            <div><label class="field-label" for="invName">Client's name</label><input type="text" id="invName" maxlength="80"></div>
+                            <div><label class="field-label" for="invEmail">Client's email</label><input type="email" id="invEmail" maxlength="160"></div>
+                        </div>
+                        <div class="form-row-2">
+                            <div><label class="field-label" for="invType">Type of event</label>
+                                <select id="invType"><option value="">Choose one</option><option>Traditional wedding</option><option>White wedding</option><option>Introduction / engagement</option><option>Welcome party</option><option>Bridal shower</option><option>Birthday</option><option>Naming ceremony</option><option>Burial / remembrance</option><option>Corporate event</option><option>Personal service (beauty, styling, car hire)</option><option>Other celebration</option></select></div>
+                            <div><label class="field-label" for="invMonth">When</label>
+                                <div class="inv-date"><select id="invMonth"><option value="">Month</option></select><select id="invYear"><option value="">Year</option></select></div></div>
+                        </div>
+                        <div class="form-row-2">
+                            <div><label class="field-label" for="invArea">Where</label><input type="text" id="invArea" maxlength="80" placeholder="e.g. Lekki, Lagos"></div>
+                            <div><label class="field-label" for="invService">What you provided</label><input type="text" id="invService" maxlength="120" placeholder="e.g. Bridal makeup and gele"></div>
+                        </div>
+                        <div class="row"><button type="submit" class="btn-small" id="invBtn">Send review link</button><span class="reply-saved" id="invStatus" aria-live="polite"></span></div>
+                        <input type="text" id="invLink" readonly hidden>
+                    </form>
+                    <details class="inv-sent"><summary>Links you've sent</summary><div id="inviteList"><p class="form-note">None yet.</p></div></details>
+                    <p class="form-note inv-general">You can also share your general review link. Clients add their event details and we ask you to confirm the event. <input type="text" id="shareLink" readonly></p>
                 </div>
                 <p class="loading-note" id="reviewsLoading">Loading reviews...</p>
                 <div id="reviewsEmpty" class="empty-state" style="display:none;">
                     <h3>No reviews yet</h3>
-                    <p>Reviews appear here once a client submits one and our team approves it. You can reply publicly to every review.</p>
+                    <p>When a client reviews your business, you'll be asked to confirm the event here. Published reviews appear below, and you can reply publicly to every one.</p>
                 </div>
                 <div id="reviewsList"></div>
             </div>
@@ -484,7 +515,7 @@
         <div class="ed-footer-top">
             <div class="ed-footer-brand">
                 <img src="logo-horizontal.png" alt="Vendoor Connect" width="437" height="75" loading="lazy">
-                <p>Find event vendors other clients recommend, planners made for our traditions, and someone in your corner on the day.</p>
+                <p>Find event vendors other clients recommend, planners made for our traditions, and someone in your corner while you plan.</p>
             </div>
             <div>
                 <h4>Plan</h4>
@@ -509,7 +540,7 @@
                 <ul>
                     <li><a href="about.html">Our story</a></li>
                     <li><a href="contact.html">Contact</a></li>
-                    <li><a href="https://www.instagram.com/vendoortemplates" target="_blank" rel="noopener">Instagram</a></li>
+                    <li><a href="https://www.instagram.com/vendoorconnect" target="_blank" rel="noopener">Instagram</a></li>
                     <li><a href="https://wa.me/2348139189496" target="_blank" rel="noopener">WhatsApp 0813 918 9496</a></li>
                     <li><a href="mailto:vendoor.templates@gmail.com">vendoor.templates@gmail.com</a></li>
                 </ul>
@@ -665,6 +696,7 @@
             $('newListingBtn').style.display = reviews ? 'none' : '';
         });
     });
+    if (params.get('tab') === 'reviews') { var rt = document.querySelector('.dash-tab[data-tab="reviews"]'); if (rt) rt.click(); }
 
     // ----- AUTHENTICATED API -----
     function api(path, options) {
@@ -945,22 +977,82 @@
     function updateShare() {
         if (!myListings.length) { $('shareBox').style.display = 'none'; return; }
         $('shareLink').value = location.origin + '/reviews.html?vendor=' + myListings[0].id + '#write';
+        $('inviteListingRow').hidden = myListings.length < 2;
+        $('invListing').innerHTML = myListings.map(function (l) { return '<option value="' + l.id + '">' + esc(l.business_name) + '</option>'; }).join('');
         $('shareBox').style.display = 'block';
     }
     $('shareLink').addEventListener('focus', function () { this.select(); });
 
     // ----- REVIEWS + REPLIES -----
+    function eventLine(r) { return [r.event_type, r.event_date, r.event_area].filter(Boolean).join(', '); }
     function loadReviews() {
         $('reviewsLoading').style.display = 'block';
         api('my-reviews', { method: 'GET' }).then(function (d) {
             var reviews = d.reviews || [];
+            var waiting = d.waiting || [];
             $('reviewsLoading').style.display = 'none';
-            $('reviewCount').textContent = reviews.length;
-            $('reviewsEmpty').style.display = reviews.length ? 'none' : 'block';
-            $('reviewsList').innerHTML = reviews.map(function (r) {
-                return '<div class="dash-review" data-id="' + r.id + '">' + VC.stars(r.rating) +
+            $('reviewCount').textContent = reviews.length + waiting.filter(function (w) { return w.verification === 'awaiting_vendor'; }).length;
+            $('reviewsEmpty').style.display = (reviews.length || waiting.length) ? 'none' : 'block';
+
+            // New reviews: confirm the event or follow up with the client.
+            $('waitingBox').hidden = !waiting.length;
+            $('waitingList').innerHTML = waiting.map(function (r) {
+                var ev = eventLine(r);
+                var followed = r.verification === 'follow_up';
+                return '<div class="dash-review dash-waiting" data-id="' + r.id + '">' + VC.stars(r.rating) +
                     '<h4>' + esc(r.reviewer_name) + '</h4>' +
-                    '<p class="review-meta">' + [r.vendor_name, r.event_type, VC.date(r.created_at)].filter(Boolean).map(esc).join(', ') + '</p>' +
+                    '<p class="review-meta">' + esc(r.vendor_name) + ', received ' + esc(VC.date(r.created_at)) + '</p>' +
+                    '<dl class="dash-event"><div><dt>Event</dt><dd>' + esc(ev || 'Not given') + '</dd></div>' +
+                    (r.service_provided ? '<div><dt>Service</dt><dd>' + esc(r.service_provided) + '</dd></div>' : '') + '</dl>' +
+                    '<p class="body">' + esc(r.review_text) + '</p>' +
+                    (followed
+                        ? '<p class="dispute-status">You asked to follow up on ' + esc(VC.date(r.vendor_responded_at)) + '. We sent your message to the client, and our team will decide on the review.</p>' +
+                          '<div class="row"><button type="button" class="btn-small js-confirm">Yes, this was our event</button><span class="reply-saved" aria-live="polite"></span></div>'
+                        : '<div class="row"><button type="button" class="btn-small js-confirm">Yes, this was our event</button><button type="button" class="btn-small btn-small-line js-follow">Follow up with the client</button><span class="reply-saved" aria-live="polite"></span></div>' +
+                          '<form class="follow-form" hidden><label class="field-label" for="follow' + r.id + '">Your message to the client</label>' +
+                          '<textarea id="follow' + r.id + '" maxlength="1500" placeholder="We\'re sorry the day didn\'t go as you hoped. We\'d like to talk it through. Or: we can\'t find a booking under this name, could you share your order details?"></textarea>' +
+                          '<p class="form-note">We\'ll email this to the client with your WhatsApp and email. Their contact details stay private. The review is not changed or removed.</p>' +
+                          '<div class="row"><button type="submit" class="btn-small">Send to the client</button><span class="reply-saved" aria-live="polite"></span></div></form>') +
+                '</div>';
+            }).join('');
+            $('waitingList').querySelectorAll('.dash-waiting').forEach(function (card) {
+                var id = card.dataset.id;
+                var status = card.querySelector('.row .reply-saved');
+                card.querySelector('.js-confirm').addEventListener('click', function () {
+                    status.textContent = 'Saving...';
+                    api('review-confirm', { method: 'POST', body: JSON.stringify({ reviewId: id, action: 'confirm' }) })
+                        .then(function () { card.innerHTML = '<p class="dispute-status">Thank you. You confirmed this event, and the review is now with our team to publish.</p>'; })
+                        .catch(function (err) { status.textContent = err.message; });
+                });
+                var follow = card.querySelector('.js-follow');
+                if (follow) follow.addEventListener('click', function () {
+                    var f = card.querySelector('.follow-form'); f.hidden = !f.hidden; if (!f.hidden) f.querySelector('textarea').focus();
+                });
+                var ff = card.querySelector('.follow-form');
+                if (ff) ff.addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    var st = ff.querySelector('.reply-saved');
+                    st.textContent = 'Sending...';
+                    api('review-confirm', { method: 'POST', body: JSON.stringify({ reviewId: id, action: 'follow-up', note: ff.querySelector('textarea').value }) })
+                        .then(function () { card.innerHTML = '<p class="dispute-status">Sent. We emailed your message to the client, and our team will decide on the review. You can still confirm the event from here later.</p>'; })
+                        .catch(function (err) { st.textContent = err.message; });
+                });
+            });
+
+            // Review links already sent
+            var invites = d.invites || [];
+            $('inviteList').innerHTML = invites.length ? invites.map(function (i) {
+                return '<p class="inv-row"><strong>' + esc(i.client_name) + '</strong> ' + esc(eventLine(i)) +
+                    '<span class="' + (i.used_at ? 'inv-done' : 'inv-open') + '">' + (i.used_at ? 'Reviewed' : 'Sent ' + esc(VC.date(i.created_at))) + '</span></p>';
+            }).join('') : '<p class="form-note">None yet.</p>';
+
+            $('reviewsList').innerHTML = reviews.map(function (r) {
+                var ev = eventLine(r);
+                return '<div class="dash-review" data-id="' + r.id + '">' + VC.stars(r.rating) +
+                    '<h4>' + esc(r.reviewer_name) + (r.verified ? '<span class="verified-tag">Verified client</span>' : '') + '</h4>' +
+                    '<p class="review-meta">' + [r.vendor_name, VC.date(r.created_at)].filter(Boolean).map(esc).join(', ') + '</p>' +
+                    (ev || r.service_provided ? '<dl class="dash-event">' + (ev ? '<div><dt>Event</dt><dd>' + esc(ev) + '</dd></div>' : '') +
+                        (r.service_provided ? '<div><dt>Service</dt><dd>' + esc(r.service_provided) + '</dd></div>' : '') + '</dl>' : '') +
                     '<p class="body">' + esc(r.review_text) + '</p>' +
                     '<form class="reply-form"><label class="field-label" for="reply' + r.id + '">Your public reply</label>' +
                     '<textarea id="reply' + r.id + '" maxlength="1000" placeholder="Thank the client or respond to their feedback">' + esc(r.vendor_reply || '') + '</textarea>' +
@@ -968,9 +1060,9 @@
                     ((r.disputed_at && !r.dispute_resolved_at)
                         ? '<p class="dispute-status">Dispute received. We are looking into this review and will email you.</p>'
                         : '<details class="dispute-box"><summary>Dispute this review</summary>' +
-                          '<form class="dispute-form"><p class="form-note">Use this if the review breaks our rules, for example the person was never your client. The review stays up while we look into it. To respond to fair feedback, post a reply above instead.</p>' +
+                          '<form class="dispute-form"><p class="form-note">Use this if the review breaks our rules. The review stays up while we look into it. To respond to fair feedback, post a reply above instead.</p>' +
                           '<label class="field-label" for="dispute' + r.id + '">Why should we look at this review?</label>' +
-                          '<textarea id="dispute' + r.id + '" maxlength="1000" placeholder="Explain what is wrong and any details that help (e.g. no booking under this name)"></textarea>' +
+                          '<textarea id="dispute' + r.id + '" maxlength="1000" placeholder="Explain what is wrong and any details that help"></textarea>' +
                           '<div class="row"><button type="submit" class="btn-small">Send dispute</button><span class="reply-saved" aria-live="polite"></span></div></form></details>') +
                 '</div>';
             }).join('');
@@ -1000,6 +1092,34 @@
             $('reviewsLoading').textContent = 'Reviews could not load: ' + err.message;
         });
     }
+
+    // ----- REVIEW LINKS FOR CLIENTS -----
+    (function () {
+        var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+        MONTHS.forEach(function (n) { $('invMonth').insertAdjacentHTML('beforeend', '<option>' + n + '</option>'); });
+        var now = new Date().getFullYear();
+        for (var y = now; y >= now - 4; y--) $('invYear').insertAdjacentHTML('beforeend', '<option>' + y + '</option>');
+        $('inviteForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            var st = $('invStatus');
+            var listingId = myListings.length > 1 ? $('invListing').value : (myListings[0] && myListings[0].id);
+            var body = {
+                listingId: listingId, clientName: $('invName').value.trim(), clientEmail: $('invEmail').value.trim(),
+                eventType: $('invType').value, eventDate: ($('invMonth').value && $('invYear').value) ? $('invMonth').value + ' ' + $('invYear').value : '',
+                eventArea: $('invArea').value.trim(), serviceProvided: $('invService').value.trim()
+            };
+            st.textContent = 'Sending...';
+            $('invBtn').disabled = true;
+            api('review-invite', { method: 'POST', body: JSON.stringify(body) }).then(function (d) {
+                st.textContent = d.emailed ? 'Sent to ' + body.clientEmail + '. You can also share the link below on WhatsApp.' : 'Link created. Copy it below and send it on WhatsApp.';
+                $('invLink').value = d.link; $('invLink').hidden = false;
+                ['invName','invEmail','invArea','invService'].forEach(function (k) { $(k).value = ''; });
+                loadReviews();
+            }).catch(function (err) { st.textContent = err.message; })
+              .then(function () { $('invBtn').disabled = false; });
+        });
+        $('invLink').addEventListener('focus', function () { this.select(); });
+    })();
 
     // ----- INIT -----
     if (params.get('invite')) {

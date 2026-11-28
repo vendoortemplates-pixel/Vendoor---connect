@@ -7,9 +7,11 @@
 //   POST { action: 'founding-on'|'founding-off'|'feature'|'unfeature', listingId, days? }
 //   POST { action: 'inquiry-status', inquiryId, status }
 //   POST { action: 'resolve-dispute', reviewId }
+//   POST { action: 'mark-verified', reviewId }  (owner checked the event herself)
 //   GET ?view=liaison; POST { action: 'liaison-status', requestId, status }
 const { getDb, rowsOf, json, parseBody, currentUser, isAdmin, FOUNDING_LIMIT } = require('../lib/common');
 const { sendOrderEmail, sendReviewerEmail, sendVendorNewReviewEmail } = require('../lib/email');
+const { runDigest, matchReferrals } = require('../lib/vendor-updates');
 
 exports.handler = async (event, context) => {
   const user = currentUser(context);
@@ -36,9 +38,15 @@ exports.handler = async (event, context) => {
             (SELECT COUNT(*)::int FROM listings WHERE featured_until > NOW()) AS featured_now,
             (SELECT COUNT(*)::int FROM liaison_requests WHERE status = 'new') AS new_liaison,
             (SELECT COUNT(*)::int FROM messages WHERE status = 'new') AS new_messages,
-            (SELECT COUNT(*)::int FROM reviews WHERE status = 'approved' AND disputed_at IS NOT NULL AND dispute_resolved_at IS NULL) AS open_disputes
+            (SELECT COUNT(*)::int FROM reviews WHERE status = 'approved' AND disputed_at IS NOT NULL AND dispute_resolved_at IS NULL) AS open_disputes,
+            (SELECT COUNT(*)::int FROM subscribers WHERE unsubscribed_at IS NULL) AS subscribers,
+            (SELECT COUNT(*)::int FROM listings WHERE COALESCE(status, 'active') = 'active'
+               AND created_at > COALESCE((SELECT MAX(sent_at) FROM digest_runs), NOW() - INTERVAL '7 days')) AS vendors_for_digest
         `)[0];
+        const lastRun = rowsOf(await db.sql`SELECT sent_at, recipients FROM digest_runs ORDER BY sent_at DESC LIMIT 1`)[0];
         Object.keys(r).forEach(k => { r[k] = Number(r[k]); });
+        r.last_digest_at = lastRun ? lastRun.sent_at : null;
+        r.last_digest_recipients = lastRun ? Number(lastRun.recipients) : 0;
         return json(200, { summary: r });
       }
       if (view === 'reviews') {
@@ -46,7 +54,9 @@ exports.handler = async (event, context) => {
         const rows = rowsOf(await db.sql`
           SELECT id, vendor_name, vendor_category, vendor_id, reviewer_name, reviewer_email, rating,
                  review_text, event_type, vendor_reply, status, COALESCE(review_type, 'vendor') AS review_type, created_at,
-                 dispute_reason, disputed_at, dispute_resolved_at, info_requested_at, info_note
+                 dispute_reason, disputed_at, dispute_resolved_at, info_requested_at, info_note,
+                 event_date, event_area, service_provided, reviewer_phone, order_reference, verification,
+                 vendor_asked_at, vendor_responded_at, vendor_response_note, verified_at
           FROM reviews
           WHERE (${status} = 'disputed' AND status = 'approved' AND disputed_at IS NOT NULL AND dispute_resolved_at IS NULL) OR (${status} <> 'disputed' AND status = ${status})
           ORDER BY created_at DESC LIMIT 300
@@ -152,6 +162,20 @@ exports.handler = async (event, context) => {
         const out = await sendReviewerEmail('info', r, note);
         if (!out.ok) return json(500, { error: 'The email could not be sent. Please try again.' });
         await db.sql`UPDATE reviews SET info_requested_at = NOW(), info_note = ${note} WHERE id = ${reviewId}`;
+        return json(200, { ok: true });
+      }
+      if (data.action === 'digest-preview') {
+        const out = await runDigest(db, { previewTo: user.email });
+        return json(200, out);
+      }
+      if (data.action === 'digest-send-now') {
+        await matchReferrals(db).catch(() => {});
+        const out = await runDigest(db);
+        return json(200, out);
+      }
+      if (reviewId && data.action === 'mark-verified') {
+        // The owner has checked the event herself (proof, a call, a WhatsApp chat).
+        await db.sql`UPDATE reviews SET verification = 'verified', verified_at = NOW() WHERE id = ${reviewId}`;
         return json(200, { ok: true });
       }
       if (reviewId && data.action === 'delete') {

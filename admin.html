@@ -26,6 +26,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..600;1,6..96,400..500&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="editorial.css">
+    <link rel="stylesheet" href="finish.css">
 <style>
 .admin-wrap { max-width: 1080px; margin: 0 auto; padding: 40px 24px 100px; }
 .admin-login { max-width: 420px; margin: 60px auto; background: var(--white); border: 1px solid var(--border-light); padding: 40px; }
@@ -91,6 +92,23 @@
 .mod-actions-col { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .admin-table small { color: var(--text-muted); font-size: 12px; }
 @media (max-width: 700px) { .summary { grid-template-columns: repeat(2, 1fr); } .summary div:nth-child(2) { border-right: none; } .summary div:nth-child(-n+2) { border-bottom: 1px solid var(--border-light); } }
+.verify-box { background: #FBF7F1; border: 1px solid #ECE3D8; padding: 12px 16px; margin: 10px 0 12px; font-size: 13.5px; }
+.verify-box dl { margin: 8px 0 0; }
+.verify-box dl div { display: grid; grid-template-columns: 90px 1fr; gap: 10px; padding: 3px 0; }
+.verify-box dt { color: #8A7C6F; } .verify-box dd { margin: 0; color: #3A2E26; }
+.verify-pill { display: inline-block; font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; }
+.v-ok { background: #E7EEDD; color: #4F6340; } .v-wait { background: #F6E9D3; color: #8A6420; } .v-follow { background: #F7DED3; color: #A4502E; } .v-none { background: #EEE; color: #666; }
+.inv-admin { background: #fff; border: 1px solid #ECE3D8; padding: 14px 18px; margin: 0 0 18px; }
+.inv-admin summary { cursor: pointer; font-weight: 600; color: #5B4636; }
+.inv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+.inv-grid input, #piLink { padding: 10px 12px; border: 1px solid #DCCBB7; font: inherit; width: 100%; box-sizing: border-box; }
+#piStatus { font-size: 13.5px; color: #8A7C6F; align-self: center; }
+.digest-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; background: #F3E7DA; border-top: 3px solid #C8A96A; padding: 14px 18px; margin: 0 0 22px; font-size: 14px; color: #4A423C; }
+.digest-bar strong { color: #1E1A17; margin-right: 8px; }
+.digest-actions { display: flex; gap: 8px; }
+.digest-actions button { background: #fff; border: 1px solid #4A3729; color: #4A3729; padding: 8px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.digest-actions button:hover:not(:disabled) { background: #4A3729; color: #fff; }
+.digest-actions button:disabled { opacity: .55; cursor: default; }
 </style>
 </head>
 <body>
@@ -208,6 +226,10 @@
             <div class="attn"><b id="sDisputes">–</b><span>Open review disputes</span></div>
             <div class="attn"><b id="sMessages">–</b><span>New messages</span></div>
         </div>
+        <div class="digest-bar" id="digestBar">
+            <div><strong>Weekly new vendor email</strong> <span id="dInfo">Loading...</span></div>
+            <div class="digest-actions"><button type="button" id="dPreview">Email me a preview</button><button type="button" id="dSend">Send now</button></div>
+        </div>
         <div class="admin-tabs" role="tablist">
             <button role="tab" data-view="pending" aria-selected="true">Waiting for approval</button>
             <button role="tab" data-view="approved" aria-selected="false">Published</button>
@@ -299,31 +321,79 @@
         api('admin?view=reviews&status=' + view).then(renderReviews).catch(function (e) { showError(e.message); });
     }
 
+    var VERIFY = {
+        awaiting_vendor: ['Waiting for the vendor', 'v-wait'],
+        follow_up: ['Vendor is following up', 'v-follow'],
+        confirmed: ['Vendor confirmed the event', 'v-ok'],
+        invited: ['From a review link (verified)', 'v-ok'],
+        client_match: ['Matches our records', 'v-ok'],
+        verified: ['You verified it', 'v-ok']
+    };
+    function verifyBlock(r) {
+        var v = VERIFY[r.verification];
+        var ev = [r.event_type, r.event_date, r.event_area].filter(Boolean).join(', ');
+        var days = r.vendor_asked_at ? Math.floor((Date.now() - new Date(r.vendor_asked_at).getTime()) / 86400000) : 0;
+        var wa = r.reviewer_phone ? '<a href="https://wa.me/' + encodeURIComponent(String(r.reviewer_phone).replace(/\D/g, '')) + '" target="_blank" rel="noopener">' + esc(r.reviewer_phone) + '</a>' : '';
+        return '<div class="verify-box">' +
+            '<span class="verify-pill ' + (v ? v[1] : 'v-none') + '">' + (v ? v[0] : 'Older review, no event details') + '</span>' +
+            '<dl>' + (ev ? '<div><dt>Event</dt><dd>' + esc(ev) + '</dd></div>' : '') +
+            (r.service_provided ? '<div><dt>Service</dt><dd>' + esc(r.service_provided) + '</dd></div>' : '') +
+            (wa ? '<div><dt>WhatsApp</dt><dd>' + wa + '</dd></div>' : '') +
+            (r.order_reference ? '<div><dt>Order</dt><dd>' + esc(r.order_reference) + '</dd></div>' : '') + '</dl>' +
+            (r.verification === 'follow_up' && r.vendor_response_note ? '<p class="dispute-note"><strong>Vendor\'s message to the client (' + VC.date(r.vendor_responded_at) + '):</strong> ' + esc(r.vendor_response_note) + '<br><small>We emailed this to the client. Their reply comes to your Gmail.</small></p>' : '') +
+            (r.verification === 'awaiting_vendor' && days >= 7 ? '<p class="dispute-note">No answer from the vendor after ' + days + ' days. You can check the event with the client yourself and mark it verified.</p>' : '') +
+        '</div>';
+    }
+    var VERIFIED_OK = ['confirmed', 'invited', 'client_match', 'verified'];
+    function platformInviteForm() {
+        return '<details class="inv-admin"><summary>Send a client a link to review Vendoor Connect</summary>' +
+            '<form id="pInvite"><p class="admin-help">For liaison clients and anyone you worked with outside the website. Reviews from these links are already verified.</p>' +
+            '<div class="inv-grid"><input id="piName" placeholder="Client\'s name" maxlength="80"><input id="piEmail" type="email" placeholder="Client\'s email" maxlength="160">' +
+            '<input id="piType" placeholder="Service or event, e.g. Before the Wedding Experience" maxlength="60"><input id="piDate" placeholder="When, e.g. March 2027" maxlength="40"></div>' +
+            '<div class="mod-actions"><button class="approve" type="submit">Send review link</button><span id="piStatus"></span></div>' +
+            '<input id="piLink" readonly hidden></form></details>';
+    }
+    function bindPlatformInvite() {
+        var f = $('pInvite'); if (!f) return;
+        f.addEventListener('submit', function (e) {
+            e.preventDefault();
+            $('piStatus').textContent = 'Sending...';
+            api('review-invite', { method: 'POST', body: JSON.stringify({ platform: true, clientName: $('piName').value.trim(), clientEmail: $('piEmail').value.trim(), eventType: $('piType').value.trim(), eventDate: $('piDate').value.trim() }) })
+                .then(function (d) { $('piStatus').textContent = d.emailed ? 'Sent.' : 'Link created, copy it below.'; $('piLink').value = d.link; $('piLink').hidden = false; f.querySelectorAll('.inv-grid input').forEach(function (i) { i.value = ''; }); })
+                .catch(function (err) { $('piStatus').textContent = err.message; });
+        });
+    }
+
     function renderReviews(d) {
         var rows = d.reviews || [];
+        var top = view === 'pending' ? platformInviteForm() : '';
         if (!rows.length) {
-            $('panel').innerHTML = '<p class="admin-empty">' + (view === 'pending' ? 'All caught up. New reviews will appear here for you to approve.' : view === 'disputed' ? 'No open disputes. When a vendor disputes a published review, it appears here with their reason.' : 'Nothing here yet.') + '</p>';
+            $('panel').innerHTML = top + '<p class="admin-empty">' + (view === 'pending' ? 'All caught up. New reviews will appear here for you to approve.' : view === 'disputed' ? 'No open disputes. When a vendor disputes a published review, it appears here with their reason.' : 'Nothing here yet.') + '</p>';
+            bindPlatformInvite();
             return;
         }
-        $('panel').innerHTML = rows.map(function (r) {
+        $('panel').innerHTML = top + rows.map(function (r) {
             var isPlatform = r.review_type === 'platform';
+            var ok = VERIFIED_OK.indexOf(r.verification) !== -1;
             var vendor = isPlatform ? 'Vendoor Connect' : (r.vendor_id ? '<a href="vendor-profile.html?id=' + r.vendor_id + '" target="_blank">' + esc(r.vendor_name) + '</a>' : esc(r.vendor_name));
             var buttons = view === 'pending'
-                ? '<button class="approve" data-act="approve">Approve and publish</button><button data-act="ask">Ask for more details</button><button class="reject" data-act="reject">Reject</button>'
+                ? '<button class="approve' + (ok ? '' : ' unverified') + '" data-act="approve">Approve and publish</button>' + (ok ? '' : '<button data-act="mark-verified">Mark event verified</button>') + '<button data-act="ask">Ask for more details</button><button class="reject" data-act="reject">Reject</button>'
                 : view === 'disputed'
                     ? '<button class="approve" data-act="resolve-dispute">Keep review (close dispute)</button><button class="reject" data-act="reject">Unpublish review</button>'
                 : view === 'approved'
                     ? '<button class="reject" data-act="reject">Unpublish</button>'
                     : '<button data-act="approve">Approve and publish</button><button class="del" data-act="delete">Delete forever</button>';
             return '<div class="mod-card" data-id="' + r.id + '"><div class="top"><h3>' + vendor + '<small>' + (isPlatform ? 'Review of our platform' : (r.vendor_id ? 'Listed vendor' : 'Not listed')) + '</small></h3>' + VC.stars(r.rating) + '</div>' +
-                '<p class="meta">' + [esc(r.reviewer_name), '<a href="mailto:' + esc(r.reviewer_email) + '">' + esc(r.reviewer_email || '') + '</a>', esc(VC.CATEGORY_LABELS[r.vendor_category] || ''), esc(r.event_type || ''), VC.date(r.created_at)].filter(Boolean).join(', ') + '</p>' +
+                '<p class="meta">' + [esc(r.reviewer_name), '<a href="mailto:' + esc(r.reviewer_email) + '">' + esc(r.reviewer_email || '') + '</a>', esc(VC.CATEGORY_LABELS[r.vendor_category] || ''), VC.date(r.created_at)].filter(Boolean).join(', ') + '</p>' +
+                verifyBlock(r) +
                 '<p class="text">' + esc(r.review_text) + '</p>' +
                 (r.info_requested_at ? '<p class="dispute-note"><strong>You asked for more details ' + VC.date(r.info_requested_at) + ':</strong> ' + esc(r.info_note || '') + '<br><small>Their reply goes to your Gmail.</small></p>' : '') +
-                (view === 'pending' ? '<div class="ask-box" hidden><textarea maxlength="1500" placeholder="What would you like to check? For example: Could you tell us roughly when you used this vendor?"></textarea><div class="mod-actions"><button class="approve" data-act="send-ask">Send email to reviewer</button><button data-act="cancel-ask">Cancel</button></div></div>' : '') +
+                (view === 'pending' ? '<div class="ask-box" hidden><textarea maxlength="1500" placeholder="What would you like to check? For example: Could you send a photo of your invoice or a payment receipt from this vendor?"></textarea><div class="mod-actions"><button class="approve" data-act="send-ask">Send email to reviewer</button><button data-act="cancel-ask">Cancel</button></div></div>' : '') +
                 (r.disputed_at && !r.dispute_resolved_at ? '<p class="dispute-note"><strong>Disputed by the vendor ' + VC.date(r.disputed_at) + ':</strong> ' + esc(r.dispute_reason || '') + '</p>' : '') +
                 '<div class="mod-actions">' + buttons + '</div></div>';
         }).join('');
-        $('panel').querySelectorAll('.mod-actions button').forEach(function (btn) {
+        bindPlatformInvite();
+        $('panel').querySelectorAll('.mod-card .mod-actions button').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 var card = btn.closest('.mod-card');
                 var act = btn.dataset.act;
@@ -340,6 +410,13 @@
                     return;
                 }
                 if (act === 'delete' && !btn.classList.contains('sure')) { btn.classList.add('sure'); btn.textContent = 'Click again to delete'; return; }
+                if (act === 'approve' && btn.classList.contains('unverified') && !btn.classList.contains('sure')) { btn.classList.add('sure'); btn.textContent = 'Event not verified yet. Click again to publish'; return; }
+                if (act === 'mark-verified') {
+                    btn.disabled = true;
+                    api('admin', { method: 'POST', body: JSON.stringify({ action: 'mark-verified', reviewId: card.dataset.id }) })
+                        .then(function () { load(); }).catch(function (e) { btn.disabled = false; showError(e.message); });
+                    return;
+                }
                 card.style.opacity = '.5';
                 api('admin', { method: 'POST', body: JSON.stringify({ action: act, reviewId: card.dataset.id }) })
                     .then(function () { card.remove(); refreshCounts(); if (!$('panel').children.length) load(); })
@@ -347,7 +424,32 @@
             });
         });
     }
+    function fillDigest(s) {
+        if (s.subscribers === undefined) return;
+        var next = s.vendors_for_digest
+            ? s.vendors_for_digest + (s.vendors_for_digest === 1 ? ' new vendor' : ' new vendors') + ' will go out on Monday'
+            : 'No new vendors since the last email, so nothing goes out this Monday';
+        $('dInfo').textContent = s.subscribers + (s.subscribers === 1 ? ' subscriber' : ' subscribers') + '. ' + next +
+            (s.last_digest_at ? '. Last sent ' + VC.date(s.last_digest_at) + ' to ' + s.last_digest_recipients + '.' : '.');
+        $('dSend').disabled = !s.vendors_for_digest || !s.subscribers;
+        $('dPreview').disabled = !s.vendors_for_digest;
+    }
+    $('dPreview').addEventListener('click', function () {
+        var b = this; b.disabled = true; b.textContent = 'Sending...';
+        api('admin', { method: 'POST', body: JSON.stringify({ action: 'digest-preview' }) })
+            .then(function (d) { b.textContent = d.preview ? 'Preview sent to your Gmail' : (d.skipped || 'Nothing to preview'); })
+            .catch(function (e) { b.textContent = 'Email me a preview'; b.disabled = false; showError(e.message); });
+    });
+    $('dSend').addEventListener('click', function () {
+        var b = this;
+        if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Click again to send to everyone'; return; }
+        b.disabled = true; b.textContent = 'Sending...';
+        api('admin', { method: 'POST', body: JSON.stringify({ action: 'digest-send-now' }) })
+            .then(function (d) { b.textContent = d.sent !== undefined ? 'Sent to ' + d.sent : (d.skipped || 'Done'); refreshCounts(); })
+            .catch(function (e) { b.textContent = 'Send now'; b.disabled = false; showError(e.message); });
+    });
     function fillSummary2(s) {
+        fillDigest(s);
         $('sInquiries').textContent = s.new_inquiries;
         $('sLiaison').textContent = s.new_liaison;
         $('sFounding').textContent = s.founding_members;
@@ -455,7 +557,7 @@
         });
     }
 
-    var SERVICE_LABELS = { 'pre-wedding': 'Before the Event Service', 'wedding-day': 'Event Day Package', both: 'Before the event + event day', unsure: 'Not sure yet' };
+    var SERVICE_LABELS = { 'pre-wedding': 'Before the Wedding Experience', 'wedding-day': 'Event Day Package', both: 'Before the event + event day', unsure: 'Not sure yet' };
     function renderLiaison(d) {
         var rows = d.requests || [];
         if (!rows.length) { $('panel').innerHTML = '<p class="admin-empty">No consultation requests yet. They arrive here (and in your Gmail) when someone uses the form on the Event Liaison page.</p>'; return; }
@@ -514,7 +616,7 @@
             b.addEventListener('click', function () { visitorDays = parseInt(b.dataset.days, 10); load(); });
         });
     }
-    var MSG_KINDS = { contact: 'Contact form', custom: 'Custom planner request', 'vendor-request': 'Looking for a vendor' };
+    var MSG_KINDS = { 'vendor-referral': 'Vendor recommendation', contact: 'Contact form', custom: 'Custom planner request', 'vendor-request': 'Looking for a vendor' };
     function renderMessages(d) {
         var rows = d.messages || [];
         if (!rows.length) { $('panel').innerHTML = '<p class="admin-empty">No messages yet. Messages from the Contact page, custom planner requests and vendor requests arrive here and in your Gmail.</p>'; return; }

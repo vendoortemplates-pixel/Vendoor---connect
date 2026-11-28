@@ -2,15 +2,17 @@
 // "Tell us who you're looking for" form on Find Vendors.
 // Saved for admin.html (Messages tab) and emailed to the owner straight away,
 // with Reply going to the person who wrote in.
-//   POST { kind: 'contact'|'custom'|'vendor-request', name, email, phone?, subject?, message?, ...details, website(honeypot) }
+//   POST { kind: 'contact'|'custom'|'vendor-request'|'vendor-referral', name, email, phone?, subject?, message?, ...details, website(honeypot) }
 const { getDb, rowsOf, json, parseBody, clean, ipHash } = require('../lib/common');
 const { notifyOwner } = require('../lib/email');
+const { addSubscriber } = require('../lib/vendor-updates');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const KINDS = {
   contact: { label: 'Contact form', fields: [] },
   custom: { label: 'Custom planner request', fields: [['eventType', 'Celebration'], ['eventDate', 'Event date'], ['budget', 'Budget'], ['culture', 'Culture or tradition']] },
-  'vendor-request': { label: 'Vendor request', fields: [['category', 'Looking for'], ['city', 'City'], ['eventDate', 'Event date'], ['budget', 'Budget']] }
+  'vendor-request': { label: 'Vendor request', fields: [['category', 'Looking for'], ['city', 'City'], ['eventDate', 'Event date'], ['budget', 'Budget']] },
+  'vendor-referral': { label: 'Vendor recommendation', fields: [['businessName', 'Vendor'], ['category', 'What they do'], ['contact', 'Instagram, WhatsApp or website'], ['city', 'City']] }
 };
 
 exports.handler = async (event) => {
@@ -26,6 +28,7 @@ exports.handler = async (event) => {
   const message = clean(data.message, 3000);
   if (!name || !EMAIL_RE.test(email)) return json(400, { error: 'Please add your name and a valid email address.' });
   if (kind === 'contact' && message.length < 5) return json(400, { error: 'Please write your message.' });
+  if (kind === 'vendor-referral' && !clean(data.businessName, 120)) return json(400, { error: 'Please add the vendor\'s business name.' });
   const details = KINDS[kind].fields
     .map(([key, label]) => [label, clean(data[key], 120)])
     .filter(([, v]) => v);
@@ -41,12 +44,14 @@ exports.handler = async (event) => {
     const detailText = details.map(([l, v]) => l + ': ' + v).join('\n');
     await db.sql`
       INSERT INTO messages (kind, name, email, phone, subject, details, message, ip_hash)
-      VALUES (${kind}, ${name}, ${email}, ${phone || null}, ${subject || null}, ${detailText || null}, ${message || null}, ${ip})
+      VALUES (${kind}, ${name}, ${email}, ${phone || null}, ${kind === 'vendor-referral' ? clean(data.businessName, 120) : (subject || null)}, ${detailText || null}, ${message || null}, ${ip})
     `;
+    if (data.subscribe === true) await addSubscriber(db, { email, name, source: kind }).catch(() => {});
     await notifyOwner(KINDS[kind].label + ': ' + (subject || name), [
       'From: ' + name + ' (' + email + ')' + (phone ? ', ' + phone : ''),
       ...details.map(([l, v]) => l + ': ' + v),
       message ? 'Message: ' + message : '',
+      kind === 'vendor-referral' ? 'Invite this vendor to list for free, then let ' + name.split(' ')[0] + ' know so they can leave their review.' : '',
       'Reply to this email to answer ' + name.split(' ')[0] + ' directly.'
     ].filter(Boolean), email).catch(() => {});
     return json(200, { ok: true });

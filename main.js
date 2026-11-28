@@ -157,6 +157,8 @@ window.VCCart = (function () {
             e.preventDefault();
             var data = { kind: form.getAttribute('data-vc-form') };
             new FormData(form).forEach(function (v, k) { data[k] = typeof v === 'string' ? v.trim() : v; });
+            var optIn = form.querySelector('input[name="subscribe"]');
+            data.subscribe = optIn ? optIn.checked : false;
             var missing = Array.prototype.filter.call(form.querySelectorAll('[required]'), function (el) { return !el.value.trim(); })[0];
             if (missing) { status.className = 'form-status form-status-error'; status.textContent = 'Please fill in ' + (missing.getAttribute('data-label') || 'the highlighted field') + '.'; missing.focus(); return; }
             if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email)) { status.className = 'form-status form-status-error'; status.textContent = 'Please check your email address.'; return; }

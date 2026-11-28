@@ -25,6 +25,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..600;1,6..96,400..500&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="editorial.css">
+    <link rel="stylesheet" href="finish.css">
 </head>
 <body>
 
@@ -177,10 +178,18 @@
             <p>We're growing the directory city by city. Tell us who you need and we'll personally point you to vendors we know. Run an events, beauty or hospitality business? List it free and be one of our first 50 founding vendors.</p>
             <a href="#get-notified" class="btn">Tell us who you need</a> <a href="vendor-portal.html?signup=1" class="btn-outline">List your business free</a>
         </div>
+        <div class="directory-refer">
+            <p>Our vendor list is still growing. Know a great vendor who isn't listed yet? <a href="reviews.html#refer">Recommend them</a> and we'll invite them to join for free.</p>
+            <form class="vc-signup" id="vcSignup" novalidate>
+                <label for="signupEmail">Get an email when new vendors join</label>
+                <div><input type="email" id="signupEmail" placeholder="Your email" autocomplete="email"><button type="submit" class="btn">Notify me</button></div>
+                <p class="vc-signup-note" id="signupStatus" role="status">Once a week at most, only when new vendors join. Unsubscribe any time.</p>
+            </form>
+        </div>
     </section>
 
     <!-- VENDOR REQUEST / LIST YOUR BUSINESS -->
-    <section class="contact-section" id="get-notified">
+    <section class="contact-section vc-sand" id="get-notified">
 
         <!-- LEFT — Couples & Planners -->
         <div class="contact-form-wrap">
@@ -217,6 +226,7 @@
                 <input type="text" name="city" placeholder="City (e.g. Lekki, Lagos)" required data-label="the city">
                 <input type="text" name="eventDate" placeholder="Event date, if you know it (e.g. March 2027)">
                 <textarea name="message" placeholder="Anything else? Budget, guest numbers, the style you like (optional)"></textarea>
+                <label class="vc-optin"><input type="checkbox" name="subscribe"> Email me when new vendors join. You can unsubscribe any time.</label>
                 <button type="submit" class="btn">Send my request</button>
             </form>
         </div>
@@ -241,7 +251,7 @@
         <div class="ed-footer-top">
             <div class="ed-footer-brand">
                 <img src="logo-horizontal.png" alt="Vendoor Connect" width="437" height="75" loading="lazy">
-                <p>Find event vendors other clients recommend, planners made for our traditions, and someone in your corner on the day.</p>
+                <p>Find event vendors other clients recommend, planners made for our traditions, and someone in your corner while you plan.</p>
             </div>
             <div>
                 <h4>Plan</h4>
@@ -266,7 +276,7 @@
                 <ul>
                     <li><a href="about.html">Our story</a></li>
                     <li><a href="contact.html">Contact</a></li>
-                    <li><a href="https://www.instagram.com/vendoortemplates" target="_blank" rel="noopener">Instagram</a></li>
+                    <li><a href="https://www.instagram.com/vendoorconnect" target="_blank" rel="noopener">Instagram</a></li>
                     <li><a href="https://wa.me/2348139189496" target="_blank" rel="noopener">WhatsApp 0813 918 9496</a></li>
                     <li><a href="mailto:vendoor.templates@gmail.com">vendoor.templates@gmail.com</a></li>
                 </ul>
@@ -279,6 +289,21 @@
     </div></footer>
 
     <script src="main.js"></script>
+    <script>
+    (function () {
+        var f = document.getElementById('vcSignup'); if (!f) return;
+        f.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var st = document.getElementById('signupStatus'), em = document.getElementById('signupEmail').value.trim();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { st.textContent = 'Please enter a valid email address.'; return; }
+            st.textContent = 'Saving...';
+            fetch('/.netlify/functions/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em }) })
+                .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Something went wrong.'); }); })
+                .then(function () { f.innerHTML = '<p class="vc-signup-done">You\'re on the list. We\'ll email you when new vendors join.</p>'; })
+                .catch(function (err) { st.textContent = err.message; });
+        });
+    })();
+    </script>
     <script src="vc.js"></script>
 
     <script>

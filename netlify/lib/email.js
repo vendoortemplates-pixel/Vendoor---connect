@@ -306,7 +306,9 @@ async function sendReviewerEmail(stage, r, note) {
   if (stage === 'received') {
     subject = 'Thank you for your review of ' + reviewAbout(r);
     html = reviewShell('Thank you' + (first ? ', ' + first : ''),
-      `<p style="${RP}">We've received your review of <strong>${about}</strong>. A representative on our team reads every review before it goes live, usually within 48 hours, and we'll email you as soon as it's published.</p>${quoteBox(r)}<p style="${RP}">Honest reviews like yours help the next client choose with confidence. Thank you so much for taking the time.</p>`);
+      `<p style="${RP}">We've received your review of <strong>${about}</strong>.` + (r.verification === 'awaiting_vendor'
+        ? ` Every review on Vendoor Connect is tied to a real event, so we're confirming your event with ${about} first. A representative on our team then reads it before it goes live, and we'll email you as soon as it's published.`
+        : ` A representative on our team reads every review before it goes live, usually within 48 hours, and we'll email you as soon as it's published.`) + `</p>${eventBox(r)}${quoteBox(r)}<p style="${RP}">Honest reviews like yours help the next client choose with confidence. Thank you so much for taking the time.</p>`);
   } else if (stage === 'published') {
     subject = 'Your review of ' + reviewAbout(r) + ' is live';
     html = reviewShell('Your review is live',
@@ -321,6 +323,63 @@ async function sendReviewerEmail(stage, r, note) {
   }
   return sendResend({ to: [r.reviewer_email], subject, html });
 }
+
+// The event a review is about, e.g. "Traditional wedding, March 2027, Lekki"
+function eventLine(r) {
+  return [r.event_type, r.event_date, r.event_area].filter(Boolean).join(', ');
+}
+function eventBox(r) {
+  const line = eventLine(r);
+  if (!line && !r.service_provided) return '';
+  return `<table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 18px;font-size:14.5px;color:#5B4636">` +
+    (line ? `<tr><td style="padding:8px 0;border-bottom:1px solid #ECE3D8;color:#8A7C6F;width:120px">Event</td><td style="padding:8px 0;border-bottom:1px solid #ECE3D8">${esc(line)}</td></tr>` : '') +
+    (r.service_provided ? `<tr><td style="padding:8px 0;border-bottom:1px solid #ECE3D8;color:#8A7C6F">Service</td><td style="padding:8px 0;border-bottom:1px solid #ECE3D8">${esc(r.service_provided)}</td></tr>` : '') +
+    `</table>`;
+}
+
+// Asks a listed vendor to confirm the event behind a new review.
+async function sendVendorConfirmRequest(vendorEmail, r) {
+  if (!vendorEmail) return { ok: false };
+  const first = esc(String(r.reviewer_name || '').split(' ')[0]);
+  return sendResend({ to: [vendorEmail], subject: 'Please confirm an event for a new review',
+    html: reviewShell('A client has reviewed your business',
+      `<p style="${RP}"><strong>${first || 'A client'}</strong> has written a review of <strong>${esc(r.vendor_name)}</strong> for this event:</p>${eventBox(r)}${quoteBox(r)}` +
+      `<p style="${RP}">Every review on Vendoor Connect is tied to a real event. From your dashboard you can:</p>` +
+      `<p style="${RP}"><strong>Confirm the event</strong> if this was your client, or <strong>follow up with the client</strong> if you'd like to talk it through first, or if you don't recognise the booking.</p>` +
+      `<p style="${RP}">Reviews can't be removed by vendors, but your answer helps us publish it fairly. Please respond within 7 days.</p>`,
+      { text: 'Respond from my dashboard', url: SITE + '/vendor-portal.html?tab=reviews' }) });
+}
+
+// A review link for one client and one event, sent by a vendor or by us.
+async function sendReviewInvite(invite, aboutName) {
+  if (!invite || !invite.client_email) return { ok: false };
+  const first = esc(String(invite.client_name || '').split(' ')[0]);
+  const platform = invite.review_type === 'platform';
+  const url = SITE + '/reviews.html?code=' + encodeURIComponent(invite.token) + '#write';
+  return sendResend({ to: [invite.client_email],
+    subject: platform ? 'How was your experience with Vendoor Connect?' : esc(aboutName) + ' would love your review',
+    html: reviewShell('Hi' + (first ? ' ' + first : '') + ', how did it go?',
+      (platform
+        ? `<p style="${RP}">Thank you for choosing Vendoor Connect. We'd be grateful for a short, honest review of your experience.</p>`
+        : `<p style="${RP}"><strong>${esc(aboutName)}</strong> has asked you to review their work on Vendoor Connect, where clients in Nigeria and abroad find vendors they can trust.</p>`) +
+      eventBox(invite) +
+      `<p style="${RP}">It takes about two minutes. This link is for you only and is already linked to your event, so there's nothing to verify.</p>`,
+      { text: 'Write my review', url }) });
+}
+
+// The vendor wants to follow up before the review is published.
+async function sendClientFollowUp(r, listing, note) {
+  if (!r || !r.reviewer_email) return { ok: false };
+  const first = esc(String(r.reviewer_name || '').split(' ')[0]);
+  const contact = [listing && listing.whatsapp ? 'WhatsApp ' + listing.whatsapp : '', listing && listing.vendor_email ? listing.vendor_email : ''].filter(Boolean).map(esc).join(' or ');
+  return sendResend({ to: [r.reviewer_email], subject: esc(r.vendor_name) + ' would like to follow up on your review',
+    html: reviewShell('A message about your review',
+      `<p style="${RP}">Hi${first ? ' ' + first : ''}, thank you again for reviewing <strong>${esc(r.vendor_name)}</strong>. Before your review is published, they've asked to follow up with you:</p>` +
+      `<div style="background:#FBF7F1;padding:14px 18px;margin:0 0 18px;font-size:15px;line-height:1.7;color:#5B4636">${esc(note || '').replace(/\n/g, '<br>')}</div>` +
+      (contact ? `<p style="${RP}">You can reach them on ${contact}.</p>` : '') +
+      `<p style="${RP}">Your review has not been changed or removed, and only you can edit it. If anything was resolved, or you'd like to update your review, just reply to this email. Otherwise we'll continue to publish it.</p>`, null) });
+}
+
 // Tells a listed vendor that a new review of their business is live.
 async function sendVendorNewReviewEmail(vendorEmail, r) {
   if (!vendorEmail) return { ok: false };
@@ -330,4 +389,4 @@ async function sendVendorNewReviewEmail(vendorEmail, r) {
       { text: 'Reply from my dashboard', url: SITE + '/vendor-portal.html' }) });
 }
 
-module.exports = { sendReviewerEmail, sendVendorNewReviewEmail, sendVendorWelcome, buildWelcomeEmail, sendOrderEmail, buildEmail, notifyOwner, sendPackageEmail, buildPackageEmail };
+module.exports = { eventLine, sendVendorConfirmRequest, sendReviewInvite, sendClientFollowUp, sendReviewerEmail, sendVendorNewReviewEmail, sendVendorWelcome, buildWelcomeEmail, sendOrderEmail, buildEmail, notifyOwner, sendPackageEmail, buildPackageEmail };

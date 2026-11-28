@@ -20,6 +20,11 @@
 [functions.package-reminders]
   schedule = "0 8 * * *"
 
+# Every day at 10am Lagos time: "your recommended vendor has joined" emails.
+# On Mondays it also sends the weekly "New on Vendoor Connect" email.
+[functions.vendor-updates]
+  schedule = "0 9 * * *"
+
 # Keep purchased files and server code from being fetched directly.
 [[redirects]]
   from = "/deliverables/*"

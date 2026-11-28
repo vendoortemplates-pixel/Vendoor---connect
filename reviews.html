@@ -25,6 +25,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..600;1,6..96,400..500&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="editorial.css">
+    <link rel="stylesheet" href="finish.css">
 </head>
 <body>
 
@@ -113,7 +114,7 @@
     <!-- PAGE HEADER -->
     <section class="page-header">
         <h1>Reviews</h1>
-        <p>Honest reviews of Nigerian event vendors, and of Vendoor Connect itself, written by real clients. Every review is checked by our team before it appears.</p>
+        <p>Honest reviews of Nigerian event vendors, and of Vendoor Connect itself, from real clients. Every review is tied to a real event and checked by our team before it appears.</p>
         <a href="#write" class="btn page-header-cta">Write a review</a>
     </section>
 
@@ -169,11 +170,16 @@
                 <button type="button" class="type-btn" data-type="vendor" aria-checked="true" role="radio">A vendor</button>
                 <button type="button" class="type-btn" data-type="platform" aria-checked="false" role="radio">Vendoor Connect</button>
             </div>
-            <p class="form-note">Your email stays private. We only use it to confirm your review is genuine.</p>
+            <p class="form-note" id="formIntro">Every review on Vendoor Connect is tied to a real event. Tell us about yours and we'll confirm it with the vendor before your review goes live.</p>
+            <div class="invite-box" id="inviteBox" hidden>
+                <span>Your review of</span>
+                <strong id="inviteAbout"></strong>
+                <p id="inviteEvent"></p>
+            </div>
             <div class="form-error" id="reviewError" role="alert" hidden></div>
             <div class="form-success-box" id="reviewSuccess" role="status" hidden>
                 <h3>Thank you, your review is in.</h3>
-                <p>We check every review before it goes live, usually within 48 hours.</p>
+                <p id="successText">We check every review before it goes live and will email you as soon as it's published.</p>
                 <button type="button" class="link-btn" id="writeAnother">Write another review</button>
             </div>
             <form id="reviewForm" novalidate>
@@ -183,34 +189,77 @@
                     <button type="button" class="link-btn" id="vendorUnlock">Change</button>
                 </div>
                 <div id="vendorFields">
-                    <label class="field-label" for="reviewVendorName">Vendor or business name</label>
-                    <input type="text" id="reviewVendorName" list="vendorNames" autocomplete="off" maxlength="120">
-                    <datalist id="vendorNames"></datalist>
-                    <label class="field-label" for="reviewVendorCategory">Category</label>
-                    <select id="reviewVendorCategory">
-                        <option value="">Choose a category</option>
-                        <option value="planning">Event planners</option>
-                        <option value="catering">Caterers &amp; food vendors</option>
-                        <option value="decor">Decorators &amp; florists</option>
-                        <option value="photography">Photographers &amp; videographers</option>
-                        <option value="makeup">Makeup artists</option>
-                        <option value="gele">Gele stylists</option>
-                        <option value="hair">Hair stylists</option>
-                        <option value="nails">Nails</option>
-                        <option value="lashes">Lashes</option>
-                        <option value="fashion">Aso-ebi</option>
-                        <option value="tailors">Tailors</option>
-                        <option value="cakes">Desserts</option>
-                        <option value="venue">Event centres</option>
-                        <option value="music">DJs &amp; live bands</option>
-                        <option value="mc">MCs</option>
-                        <option value="drinks">Drinks &amp; bartenders</option>
-                        <option value="rentals">Rentals</option>
-                        <option value="transport">Car hire</option>
-                        <option value="assistant">Personal assistants</option>
-                        <option value="ushers">Ushers &amp; event staff</option>
-                        <option value="other">Other</option>
+                    <label class="field-label" for="reviewVendor">Which vendor?</label>
+                    <select id="reviewVendor"><option value="">Choose a vendor listed on Vendoor Connect</option></select>
+                    <p class="field-hint" id="noVendorsNote" hidden>No vendors are listed yet. Only vendors listed on Vendoor Connect can be reviewed.</p>
+                    <details class="refer-box" id="refer">
+                        <summary>Can't find your vendor?</summary>
+                        <p>Our vendor list is still growing. Tell us who they are and we'll invite them to join for free. Once they're listed, we'll let you know so you can leave your review.</p>
+                        <div class="refer-fields">
+                            <label class="field-label" for="refBusiness">Vendor's business name</label>
+                            <input type="text" id="refBusiness" maxlength="120" placeholder="e.g. Bisi's Kitchen">
+                            <label class="field-label" for="refWhat">What they do</label>
+                            <input type="text" id="refWhat" maxlength="120" placeholder="e.g. Catering, gele, makeup, decor">
+                            <label class="field-label" for="refContact">Their Instagram or WhatsApp (if you have it)</label>
+                            <input type="text" id="refContact" maxlength="120" placeholder="e.g. @bisiskitchen">
+                            <div class="form-row-2">
+                                <div><label class="field-label" for="refName">Your name</label><input type="text" id="refName" maxlength="100"></div>
+                                <div><label class="field-label" for="refEmail">Your email</label><input type="email" id="refEmail" maxlength="160"></div>
+                            </div>
+                            <label class="vc-optin"><input type="checkbox" id="refSubscribe"> Email me when new vendors join. You can unsubscribe any time.</label>
+                            <button type="button" class="btn btn-block" id="refSend">Recommend this vendor</button>
+                            <p class="refer-status" id="refStatus" role="status"></p>
+                        </div>
+                        <p class="refer-share">You can also tell your vendor about us. <a id="refShare" href="#" target="_blank" rel="noopener">Share Vendoor Connect on WhatsApp</a></p>
+                    </details>
+                </div>
+
+                <fieldset class="event-fields" id="eventFields">
+                    <legend>About your event</legend>
+                    <label class="field-label" for="reviewEventType">Type of event</label>
+                    <select id="reviewEventType">
+                        <option value="">Choose one</option>
+                        <option>Traditional wedding</option>
+                        <option>White wedding</option>
+                        <option>Introduction / engagement</option>
+                        <option>Welcome party</option>
+                        <option>Bridal shower</option>
+                        <option>Birthday</option>
+                        <option>Naming ceremony</option>
+                        <option>Burial / remembrance</option>
+                        <option>Corporate event</option>
+                        <option>Personal service (beauty, styling, car hire)</option>
+                        <option>Other celebration</option>
                     </select>
+                    <div class="form-row-2">
+                        <div>
+                            <label class="field-label" for="reviewMonth">Month</label>
+                            <select id="reviewMonth"><option value="">Month</option></select>
+                        </div>
+                        <div>
+                            <label class="field-label" for="reviewYear">Year</label>
+                            <select id="reviewYear"><option value="">Year</option></select>
+                        </div>
+                    </div>
+                    <label class="field-label" for="reviewArea">Where was it?</label>
+                    <input type="text" id="reviewArea" maxlength="80" placeholder="e.g. Lekki, Lagos or the venue name">
+                    <label class="field-label" for="reviewService">What did the vendor provide?</label>
+                    <input type="text" id="reviewService" maxlength="120" placeholder="e.g. Small chops and main meal for 300 guests">
+                </fieldset>
+
+                <div id="platformFields" hidden>
+                    <label class="field-label" for="reviewUsed">What did you use?</label>
+                    <select id="reviewUsed">
+                        <option value="">Choose one</option>
+                        <option>Bought a planning template</option>
+                        <option>Requested a custom planner</option>
+                        <option>Event liaison service</option>
+                        <option>Used the vendor directory</option>
+                        <option>Listed my business as a vendor</option>
+                    </select>
+                    <label class="field-label" for="reviewOrderRef">Order reference (if you have one)</label>
+                    <input type="text" id="reviewOrderRef" maxlength="60" placeholder="Starts with VC-, from your confirmation email">
+                    <p class="field-hint">Reviews of Vendoor Connect are from clients we've worked with. Use the email you used with us.</p>
                 </div>
 
                 <fieldset class="star-field">
@@ -225,19 +274,6 @@
                     <span class="star-caption" id="starCaption">Tap a star</span>
                 </fieldset>
 
-                <label class="field-label" for="reviewEventType" id="eventLabel">Event</label>
-                <select id="reviewEventType">
-                    <option value="">What was the occasion? (optional)</option>
-                    <option>Traditional wedding</option>
-                    <option>White wedding</option>
-                    <option>Introduction / engagement</option>
-                    <option>Bridal shower</option>
-                    <option>Bachelorette</option>
-                    <option>Birthday</option>
-                    <option>Corporate event</option>
-                    <option>Other celebration</option>
-                </select>
-
                 <label class="field-label" for="reviewText">Your review</label>
                 <textarea id="reviewText" rows="5" maxlength="2000" placeholder="What went well? Was anything disappointing? Would you hire them again?"></textarea>
 
@@ -251,21 +287,27 @@
                         <input type="email" id="reviewerEmail" maxlength="160" autocomplete="email">
                     </div>
                 </div>
+                <div id="phoneField">
+                    <label class="field-label" for="reviewerPhone">WhatsApp or phone (private)</label>
+                    <input type="tel" id="reviewerPhone" maxlength="40" autocomplete="tel" placeholder="Only used to confirm your event">
+                </div>
                 <div class="form-hidden" aria-hidden="true">
                     <label>Leave this empty <input type="text" id="reviewWebsite" tabindex="-1" autocomplete="off"></label>
                 </div>
+                <label class="vc-optin"><input type="checkbox" id="reviewSubscribe"> Email me when new vendors join. You can unsubscribe any time.</label>
                 <button type="submit" class="btn btn-block" id="submitReviewBtn">Submit review</button>
             </form>
         </aside>
     </section>
 
     <!-- HOW REVIEWS WORK -->
-    <section class="how-reviews" id="how-reviews-work">
+    <section class="how-reviews vc-blush" id="how-reviews-work">
         <h2>How reviews work on Vendoor Connect</h2>
         <div class="how-reviews-grid">
+            <div><h3>Tied to a real event</h3><p>Every review names the event it's about. The vendor confirms the booking, and the client's contact details stay private.</p></div>
             <div><h3>Checked before publishing</h3><p>Our team reads every review before it goes live and declines anything fake, abusive or off-topic.</p></div>
             <div><h3>Vendors can reply</h3><p>Every vendor can respond publicly, so you hear both sides of the story.</p></div>
-            <div><h3>Fair disputes</h3><p>If a vendor believes a review breaks our rules, they can dispute it. We look into it, and the review stays up unless it does.</p></div>
+            <div><h3>Vendors can't hide reviews</h3><p>A vendor can confirm the event or ask to follow up with the client, but only our team decides what is published.</p></div>
             <div><h3>Never for sale</h3><p>No one can pay to remove, hide or change a review. Sponsored vendors are always clearly labelled.</p></div>
         </div>
     </section>
@@ -275,7 +317,7 @@
         <div class="ed-footer-top">
             <div class="ed-footer-brand">
                 <img src="logo-horizontal.png" alt="Vendoor Connect" width="437" height="75" loading="lazy">
-                <p>Find event vendors other clients recommend, planners made for our traditions, and someone in your corner on the day.</p>
+                <p>Find event vendors other clients recommend, planners made for our traditions, and someone in your corner while you plan.</p>
             </div>
             <div>
                 <h4>Plan</h4>
@@ -300,7 +342,7 @@
                 <ul>
                     <li><a href="about.html">Our story</a></li>
                     <li><a href="contact.html">Contact</a></li>
-                    <li><a href="https://www.instagram.com/vendoortemplates" target="_blank" rel="noopener">Instagram</a></li>
+                    <li><a href="https://www.instagram.com/vendoorconnect" target="_blank" rel="noopener">Instagram</a></li>
                     <li><a href="https://wa.me/2348139189496" target="_blank" rel="noopener">WhatsApp 0813 918 9496</a></li>
                     <li><a href="mailto:vendoor.templates@gmail.com">vendoor.templates@gmail.com</a></li>
                 </ul>
@@ -327,24 +369,35 @@
         var allReviews = [];
         var reviewType = 'vendor';
         var feedType = 'vendor';
-        var eventSelect = document.getElementById('reviewEventType');
-        var vendorEventOptions = eventSelect.innerHTML;
-        var platformEventOptions = '<option value="">What did you use? (optional)</option>' +
-            '<option>Bought a planning template</option><option>Requested a custom template</option>' +
-            '<option>Used the vendor directory</option><option>Listed my business as a vendor</option><option>Other</option>';
+        var invite = null;
+        var code = params.get('code');
+        var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+        (function fillDates() {
+            var m = document.getElementById('reviewMonth'), y = document.getElementById('reviewYear');
+            MONTHS.forEach(function (n) { m.insertAdjacentHTML('beforeend', '<option>' + n + '</option>'); });
+            var now = new Date().getFullYear();
+            for (var yr = now; yr >= now - 4; yr--) y.insertAdjacentHTML('beforeend', '<option>' + yr + '</option>');
+        })();
+        function $(id) { return document.getElementById(id); }
 
         // ----- WHAT ARE YOU REVIEWING: a vendor, or Vendoor Connect itself -----
         function setReviewType(type) {
             reviewType = type;
             document.querySelectorAll('.type-btn').forEach(function (b) { b.setAttribute('aria-checked', b.dataset.type === type ? 'true' : 'false'); });
             var platform = type === 'platform';
-            document.getElementById('vendorFields').hidden = platform || !!lockedVendorId;
-            document.getElementById('vendorLocked').hidden = platform || !lockedVendorId;
-            document.getElementById('formHeading').textContent = platform ? 'Review Vendoor Connect' : 'Review a vendor';
-            document.getElementById('eventLabel').textContent = platform ? 'Your experience' : 'Event';
-            eventSelect.innerHTML = platform ? platformEventOptions : vendorEventOptions;
-            document.getElementById('reviewText').placeholder = platform
-                ? 'How was your experience with Vendoor Connect? Did the template or the site help your planning?'
+            $('vendorFields').hidden = platform || !!lockedVendorId || !!invite;
+            $('vendorLocked').hidden = platform || !lockedVendorId || !!invite;
+            $('eventFields').hidden = platform || !!invite;
+            $('platformFields').hidden = !platform || !!invite;
+            $('phoneField').hidden = platform || !!invite;
+            $('formHeading').textContent = invite ? 'Write your review' : (platform ? 'Review Vendoor Connect' : 'Review a vendor');
+            $('formIntro').textContent = invite
+                ? 'This link is already linked to your event, so there is nothing to verify.'
+                : (platform
+                    ? 'Reviews of Vendoor Connect come from clients we have worked with.'
+                    : 'Every review on Vendoor Connect is tied to a real event. Tell us about yours and we\'ll confirm it with the vendor before your review goes live.');
+            $('reviewText').placeholder = platform
+                ? 'How was your experience with Vendoor Connect? Did the planner, the liaison service or the site help you?'
                 : 'What went well? Was anything disappointing? Would you hire them again?';
         }
         document.querySelectorAll('.type-btn').forEach(function (b) {
@@ -353,28 +406,75 @@
 
         // ----- STAR PICKER CAPTION -----
         form.querySelectorAll('input[name="rating"]').forEach(function (r) {
-            r.addEventListener('change', function () { document.getElementById('starCaption').textContent = captions[r.value]; });
+            r.addEventListener('change', function () { $('starCaption').textContent = captions[r.value]; });
         });
 
-        // ----- VENDOR NAME SUGGESTIONS (from listed vendors) -----
+        // ----- LISTED VENDORS (only listed vendors can be reviewed) -----
         var listingsById = {};
         VC.getJSON('/.netlify/functions/list-listings').then(function (d) {
-            var opts = '';
-            (d.listings || []).forEach(function (l) { listingsById[l.id] = l; opts += '<option value="' + esc(l.business_name) + '">'; });
-            document.getElementById('vendorNames').innerHTML = opts;
+            var rows = (d.listings || []).slice().sort(function (a, b) { return a.business_name.localeCompare(b.business_name); });
+            var opts = '<option value="">Choose a vendor listed on Vendoor Connect</option>';
+            rows.forEach(function (l) {
+                listingsById[l.id] = l;
+                opts += '<option value="' + l.id + '">' + esc(l.business_name) + (VC.CATEGORY_LABELS[l.category] ? ' (' + esc(VC.CATEGORY_LABELS[l.category]) + ')' : '') + '</option>';
+            });
+            $('reviewVendor').innerHTML = opts;
+            $('noVendorsNote').hidden = rows.length > 0;
+            if (!rows.length) $('refer').open = true;
             var pre = parseInt(params.get('vendor'), 10);
-            if (pre && listingsById[pre]) lockVendor(listingsById[pre]);
+            if (pre && listingsById[pre] && !invite) lockVendor(listingsById[pre]);
         }).catch(function () {});
 
         function lockVendor(l) {
             lockedVendorId = l.id;
-            document.getElementById('vendorLockedName').textContent = l.business_name;
+            $('vendorLockedName').textContent = l.business_name;
             setReviewType('vendor');
         }
-        document.getElementById('vendorUnlock').addEventListener('click', function () {
+        $('vendorUnlock').addEventListener('click', function () {
             lockedVendorId = null;
             setReviewType('vendor');
         });
+
+        // ----- REVIEW LINK (?code=): the event is already known -----
+        if (code) {
+            VC.getJSON('/.netlify/functions/review-invite?code=' + encodeURIComponent(code)).then(function (d) {
+                invite = d.invite;
+                $('inviteBox').hidden = false;
+                $('inviteAbout').textContent = invite.vendorName;
+                $('inviteEvent').textContent = [invite.eventType, invite.eventDate, invite.eventArea].filter(Boolean).join(', ') +
+                    (invite.serviceProvided ? '. ' + invite.serviceProvided : '');
+                document.querySelector('.review-type-switch').hidden = true;
+                if (invite.clientName) $('reviewerName').value = invite.clientName;
+                setReviewType(invite.reviewType === 'platform' ? 'platform' : 'vendor');
+            }).catch(function (err) { showError(err.message); });
+        }
+
+        // ----- CAN'T FIND YOUR VENDOR: recommend them, or share us with them -----
+        (function () {
+            var shareText = 'Hi! I\'d love to leave you a review on Vendoor Connect, where clients in Nigeria and abroad find and review event, beauty and hospitality vendors. Listing your business is free: https://vendoorconnect.com/vendor-memberships.html';
+            $('refShare').href = 'https://wa.me/?text=' + encodeURIComponent(shareText);
+            if (location.hash === '#refer') { $('refer').open = true; }
+            $('refSend').addEventListener('click', function () {
+                var st = $('refStatus');
+                var body = {
+                    kind: 'vendor-referral', businessName: $('refBusiness').value.trim(), category: $('refWhat').value.trim(),
+                    contact: $('refContact').value.trim(), name: $('refName').value.trim() || $('reviewerName').value.trim(),
+                    email: $('refEmail').value.trim() || $('reviewerEmail').value.trim(), subject: $('refBusiness').value.trim(),
+                    website: $('reviewWebsite').value,
+                    subscribe: $('refSubscribe').checked
+                };
+                if (!body.businessName) { st.textContent = 'Add the vendor\'s business name.'; return; }
+                if (!body.name || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(body.email)) { st.textContent = 'Add your name and email so we can let you know when they join.'; return; }
+                $('refSend').disabled = true; st.textContent = 'Sending...';
+                VC.getJSON('/.netlify/functions/send-message', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+                    .then(function () {
+                        st.textContent = 'Thank you! We\'ll reach out to ' + body.businessName + ' and let you know once they\'re listed.';
+                        ['refBusiness', 'refWhat', 'refContact'].forEach(function (k) { $(k).value = ''; });
+                    })
+                    .catch(function (err) { st.textContent = err.message; })
+                    .then(function () { $('refSend').disabled = false; });
+            });
+        })();
 
         function showError(msg) { errBox.textContent = msg; errBox.hidden = !msg; if (msg) errBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 
@@ -383,29 +483,46 @@
             showError('');
             var ratingEl = form.querySelector('input[name="rating"]:checked');
             var platform = reviewType === 'platform';
+            var month = $('reviewMonth').value, year = $('reviewYear').value;
             var payload = {
+                code: invite ? code : '',
                 reviewType: reviewType,
-                vendorId: platform ? null : lockedVendorId,
-                vendorName: document.getElementById('reviewVendorName').value.trim(),
-                vendorCategory: document.getElementById('reviewVendorCategory').value,
+                vendorId: platform ? null : (lockedVendorId || $('reviewVendor').value || null),
                 rating: ratingEl ? ratingEl.value : '',
-                eventType: document.getElementById('reviewEventType').value,
-                reviewText: document.getElementById('reviewText').value.trim(),
-                reviewerName: document.getElementById('reviewerName').value.trim(),
-                reviewerEmail: document.getElementById('reviewerEmail').value.trim(),
-                website: document.getElementById('reviewWebsite').value
+                eventType: platform ? $('reviewUsed').value : $('reviewEventType').value,
+                eventDate: month && year ? month + ' ' + year : '',
+                eventArea: $('reviewArea').value.trim(),
+                serviceProvided: $('reviewService').value.trim(),
+                orderReference: $('reviewOrderRef').value.trim(),
+                reviewText: $('reviewText').value.trim(),
+                reviewerName: $('reviewerName').value.trim(),
+                reviewerEmail: $('reviewerEmail').value.trim(),
+                reviewerPhone: $('reviewerPhone').value.trim(),
+                website: $('reviewWebsite').value,
+                subscribe: $('reviewSubscribe').checked
             };
-            if (!platform && !lockedVendorId && !payload.vendorName) return showError('Enter the vendor or business name.');
+            if (!invite && !platform) {
+                if (!payload.vendorId) return showError('Choose the vendor you are reviewing.');
+                if (!payload.eventType) return showError('Choose the type of event.');
+                if (!payload.eventDate) return showError('Choose the month and year of your event.');
+                if (!payload.eventArea) return showError('Tell us where the event was.');
+                if (!payload.serviceProvided) return showError('Tell us what the vendor provided.');
+            }
             if (!payload.rating) return showError('Choose a star rating.');
             if (payload.reviewText.length < 20) return showError('Write a little more about your experience (at least 20 characters).');
             if (!payload.reviewerName) return showError('Enter your name as you would like it shown.');
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payload.reviewerEmail)) return showError('Enter a valid email address. It is never shown publicly.');
+            if (!invite && !platform && payload.reviewerPhone.replace(/\D/g, '').length < 8) return showError('Add a WhatsApp or phone number. It stays private and is only used to confirm your event.');
 
             submitBtn.disabled = true;
             submitBtn.textContent = 'Submitting...';
             VC.getJSON('/.netlify/functions/submit-review', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-            }).then(function () {
+            }).then(function (d) {
+                $('successText').textContent = d.verification === 'awaiting_vendor'
+                    ? 'We\'re confirming your event with the vendor. A member of our team then reads every review before it goes live, and we\'ll email you as soon as yours is published.'
+                    : 'A member of our team reads every review before it goes live, and we\'ll email you as soon as yours is published.';
+                $('writeAnother').hidden = !!invite;
                 form.hidden = true;
                 okBox.hidden = false;
                 okBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -416,10 +533,10 @@
                 submitBtn.textContent = 'Submit review';
             });
         });
-        document.getElementById('writeAnother').addEventListener('click', function () {
+        $('writeAnother').addEventListener('click', function () {
             form.reset();
             setReviewType(reviewType);
-            document.getElementById('starCaption').textContent = 'Tap a star';
+            $('starCaption').textContent = 'Tap a star';
             okBox.hidden = true;
             form.hidden = false;
         });
@@ -434,7 +551,7 @@
             if (r.review_type === 'platform') {
                 var pmeta = [r.event_type, VC.date(r.created_at)].filter(Boolean).map(esc).join(', ');
                 return '<article class="review-entry">' +
-                    '<header><h3 class="review-vendor">' + esc(r.reviewer_name) + '</h3>' + VC.stars(r.rating) + '</header>' +
+                    '<header><h3 class="review-vendor">' + esc(r.reviewer_name) + (r.verified ? '<span class="verified-tag">Verified client</span>' : '') + '</h3>' + VC.stars(r.rating) + '</header>' +
                     (pmeta ? '<p class="review-meta">' + pmeta + '</p>' : '') +
                     '<p class="review-body">' + esc(r.review_text) + '</p>' +
                     (r.vendor_reply ? '<div class="vendor-reply"><strong>Reply from Vendoor Connect</strong><p>' + esc(r.vendor_reply) + '</p></div>' : '') +
@@ -443,12 +560,12 @@
             var vendor = r.vendor_id
                 ? '<a href="vendor-profile.html?id=' + r.vendor_id + '">' + esc(r.vendor_name) + '</a>'
                 : '<span>' + esc(r.vendor_name) + '</span>';
-            var meta = [VC.CATEGORY_LABELS[r.vendor_category], r.event_type, VC.date(r.created_at)].filter(Boolean).map(esc).join(', ');
+            var meta = [VC.CATEGORY_LABELS[r.vendor_category], r.event_type, r.event_date || VC.date(r.created_at), r.event_area].filter(Boolean).map(esc).join(', ');
             return '<article class="review-entry">' +
                 '<header><h3 class="review-vendor">' + vendor + '</h3>' + VC.stars(r.rating) + '</header>' +
                 (meta ? '<p class="review-meta">' + meta + '</p>' : '') +
                 '<p class="review-body">' + esc(r.review_text) + '</p>' +
-                '<p class="review-by">' + esc(r.reviewer_name) + (r.vendor_id ? '' : '<span class="tag-muted">Vendor not yet listed</span>') + '</p>' +
+                '<p class="review-by">' + esc(r.reviewer_name) + (r.verified ? '<span class="verified-tag">Verified client</span>' : '') + '</p>' +
                 (r.vendor_reply ? '<div class="vendor-reply"><strong>Reply from ' + esc(r.vendor_name) + '</strong><p>' + esc(r.vendor_reply) + '</p></div>' : '') +
             '</article>';
         }

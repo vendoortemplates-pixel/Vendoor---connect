@@ -43,7 +43,8 @@
   };
   Object.keys(VENDOOR.CATALOG).forEach(function (slug) {
     VENDOOR.CATALOG[slug].slug = slug;
-    VENDOOR.CATALOG[slug].image = 'images/covers/' + slug + '.svg';
+    VENDOOR.CATALOG[slug].image = 'images/planners/' + slug + '.jpg';
+    VENDOOR.CATALOG[slug].thumb = 'images/planners/' + slug + '-600.jpg';
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = VENDOOR;
   else root.VENDOOR = VENDOOR;
