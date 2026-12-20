@@ -231,6 +231,10 @@
             <div><strong>Weekly new vendor email</strong> <span id="dInfo">Loading...</span></div>
             <div class="digest-actions"><button type="button" id="dPreview">Email me a preview</button><button type="button" id="dSend">Send now</button></div>
         </div>
+        <div class="digest-bar">
+            <div><strong>Database backup</strong> <span id="bInfo">Emailed to you every Sunday morning. Keep those emails.</span></div>
+            <div class="digest-actions"><button type="button" id="bNow">Email me a backup now</button></div>
+        </div>
         <div class="admin-tabs" role="tablist">
             <button role="tab" data-view="pending" aria-selected="true">Held for checks</button>
             <button role="tab" data-view="approved" aria-selected="false">Published</button>
@@ -502,6 +506,12 @@
         $('dSend').disabled = !s.vendors_for_digest || !s.subscribers;
         $('dPreview').disabled = !s.vendors_for_digest;
     }
+    $('bNow').addEventListener('click', function () {
+        var b = this; b.disabled = true; b.textContent = 'Sending...';
+        api('admin', { method: 'POST', body: JSON.stringify({ action: 'backup-now' }) })
+            .then(function () { b.textContent = 'Backup sent to your Gmail'; })
+            .catch(function (e) { b.disabled = false; b.textContent = 'Email me a backup now'; showError(e.message); });
+    });
     $('dPreview').addEventListener('click', function () {
         var b = this; b.disabled = true; b.textContent = 'Sending...';
         api('admin', { method: 'POST', body: JSON.stringify({ action: 'digest-preview' }) })
@@ -579,7 +589,7 @@
                 return '<tr data-id="' + l.id + '"><td><a href="vendor-profile.html?id=' + l.id + '" target="_blank">' + esc(l.business_name) + '</a><br><small>' + esc(VC.CATEGORY_LABELS[l.category] || l.category) + '</small></td><td>' + esc(l.city) + '</td>' +
                     '<td><a href="mailto:' + esc(l.vendor_email) + '">' + esc(l.vendor_email) + '</a></td>' +
                     '<td>' + Number(l.views_30d || 0) + ' views<br><small>' + Number(l.clicks_30d || 0) + ' contact clicks</small></td>' +
-                    '<td>' + (founding ? '<span class="badge-founding">Founding</span><br><small>₦20,000 a month</small>' : '<small>₦25,000 a month</small>') + '</td>' +
+                    '<td>' + (founding ? '<span class="badge-founding">Founding</span><br><small>₦20,000 a month</small>' : '<small>₦30,000 a month</small>') + '</td>' +
                     '<td>' + (paid ? VC.date(l.paid_until) + '<br><small>' + (Number(l.payments) ? Number(l.payments) + ' payment' + (Number(l.payments) === 1 ? '' : 's') : 'Free period') + '</small>' : '<small>Not paid yet</small>') + '</td>' +
                     '<td><span class="status-pill">' + (hidden ? 'Hidden by you' : paused ? 'Paused (unpaid)' : dueSoon ? 'Payment due' : 'Live') + '</span></td>' +
                     '<td class="mod-actions mod-actions-col">' +

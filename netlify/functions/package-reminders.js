@@ -8,7 +8,7 @@
 const { getDb, rowsOf } = require('../lib/common');
 const { renewLink } = require('../lib/packages');
 const { sendPackageEmail } = require('../lib/email');
-const { PLAN, priceFor, isFounding } = require('../lib/listing-plan');
+const { PLAN, priceFor, foundingFor } = require('../lib/listing-plan');
 
 const RANK = { soon: 1, last: 2, ended: 3, paused: 4 };
 const DAY = 24 * 3600 * 1000;
@@ -49,7 +49,7 @@ async function run() {
     const [prevPeriod, prevStage] = String(l.plan_reminded || '').split(':');
     if (prevPeriod === period && RANK[prevStage] >= RANK[stage]) continue;
     const r = await sendPackageEmail(stage, {
-      to: l.vendor_email, businessName: l.business_name, price: priceFor(l), founding: isFounding(l),
+      to: l.vendor_email, businessName: l.business_name, price: priceFor(l), founding: foundingFor(l), foundingEnding: !foundingFor(l) && l.membership === 'founding',
       lostFounding: lost.indexOf(l.id) !== -1, free: Number(l.payments) === 0,
       until: l.paid_until, hiddenOn: new Date(new Date(l.paid_until).getTime() + PLAN.graceDays * DAY),
       renewUrl: renewLink(l.id, 'listing')

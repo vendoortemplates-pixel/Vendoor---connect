@@ -35,7 +35,7 @@
   // The vendor listing plan: one plan for every business.
   //   Everyone listed before the end of February 2027 is free until then.
   //   Founding vendors (the first 50, or anyone who joins by 31 January 2027,
-  //   whichever comes first) then pay the founding rate, locked in for as long
+  //   whichever comes first) then pay the founding rate until 31 December 2027, for as long
   //   as the listing stays active. Everyone else pays the standard rate.
   //   Paid monthly through Paystack (bank transfer, card or USSD). Nothing is
   //   charged automatically. 7 days after the paid month ends, an unpaid
@@ -44,15 +44,16 @@
   VENDOOR.LISTING = {
     name: 'Vendoor Connect listing',
     foundingPrice: 20000,
-    standardPrice: 25000,
+    standardPrice: 30000,
     term: '1 month',
     freeUntil: '2027-02-28T22:59:59Z',
     foundingCloses: '2027-01-31T22:59:59Z',
     foundingLimit: 50,
+    foundingEnds: '2027-12-31T22:59:59Z',  // founding rate runs to 31 Dec 2027 (Lagos); standard rate after
     graceDays: 7
   };
   VENDOOR.PACKAGES = {
-    listing: { name: 'Vendoor Connect listing', price: 25000, term: '1 month', kind: 'listing' }
+    listing: { name: 'Vendoor Connect listing', price: 30000, term: '1 month', kind: 'listing' }
   };
   Object.keys(VENDOOR.CATALOG).forEach(function (slug) {
     VENDOOR.CATALOG[slug].slug = slug;

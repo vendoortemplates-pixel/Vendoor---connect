@@ -339,8 +339,8 @@
             <p>Your next client should be able to find you beyond social media. One plan gives you a full profile, direct WhatsApp and Instagram contact, verified reviews and a dashboard of your enquiries.</p>
             <ul class="grow-points">
                 <li><strong>Free until 28 February 2027</strong><span>for every business listed before then</span></li>
-                <li><strong>Founding rate</strong><span>&#8358;20,000 a month, locked in for our first 50 vendors or anyone listed by 31 January 2027</span></li>
-                <li><strong>Standard rate</strong><span>&#8358;25,000 a month, paid by bank transfer, card or USSD</span></li>
+                <li><strong>Founding rate</strong><span>&#8358;20,000 a month from March to December 2027, for our first 50 vendors or anyone listed by 31 January 2027</span></li>
+                <li><strong>Standard rate</strong><span>&#8358;30,000 a month, paid by bank transfer, card or USSD</span></li>
             </ul>
             <a href="vendor-memberships.html" class="btn">See the plan</a>
         </div>
@@ -839,7 +839,7 @@
     function planBox(l) {
         if (l.status === 'hidden' || !l.plan) return '';
         var p = l.plan, price = VC.naira(p.price);
-        var rate = p.founding ? '<span class="badge-founding">Founding rate</span> ' + price + ' a month, locked in' : price + ' a month';
+        var rate = p.founding ? '<span class="badge-founding">Founding rate</span> ' + price + ' a month until 31 December 2027' : price + ' a month';
         var line = {
             free: 'Free until <strong>' + esc(VC.date(p.until)) + '</strong>. Then ' + rate + '.',
             active: 'Paid until <strong>' + esc(VC.date(p.until)) + '</strong>. ' + rate + '.',

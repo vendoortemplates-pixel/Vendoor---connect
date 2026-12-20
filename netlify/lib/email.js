@@ -145,7 +145,7 @@ function fmtDate(d) {
 function buildPackageEmail(stage, info) {
   const biz = esc(info.businessName), until = fmtDate(info.until), hiddenOn = info.hiddenOn ? fmtDate(info.hiddenOn) : '';
   const price = '₦' + Number(info.price).toLocaleString('en-NG');
-  const rate = info.founding ? 'your founding rate of ' + price + ' a month' : price + ' a month';
+  const rate = info.founding ? 'your founding rate of ' + price + ' a month' : price + ' a month' + (info.foundingEnding ? ' (your founding rate ran until 31 December 2027, so your listing is now at the standard rate)' : '');
   const what = info.free ? 'Your free listing' : 'Your listing';
   const copy = {
     confirmed: {
@@ -158,7 +158,7 @@ function buildPackageEmail(stage, info) {
       subject: what + ' for ' + info.businessName + ' renews on ' + until,
       title: info.free ? 'Your free period is ending' : 'Your next month is coming up',
       body: `${what} for <strong>${biz}</strong> runs until <strong>${until}</strong>. To keep it in the directory, pay for your next month at ${rate}.` +
-        (info.founding ? ' As a founding vendor, this rate stays locked in for as long as your listing stays active.' : ''),
+        (info.founding ? ' As a founding vendor, you keep this rate until 31 December 2027 as long as your listing stays active. From January 2028 the standard rate applies.' : ''),
       button: 'Pay ' + price + ' for next month'
     },
     last: {
@@ -239,7 +239,7 @@ function buildWelcomeEmail() {
       <p style="${P}">2. <strong>Ask your past clients for reviews.</strong> Your dashboard gives you a link to share. Every review is tied to a real event, and confirming your clients adds a Verified client badge, so honest feedback really counts.</p>
       <p style="${P}">3. <strong>Reply to your reviews.</strong> A thoughtful reply shows the next client exactly how you treat people.</p>
       <p style="margin:24px 0 24px"><a href="${SITE}/vendor-portal.html" style="display:inline-block;background:#C97A5A;color:#fff;text-decoration:none;font-weight:bold;font-size:15px;padding:14px 30px;border-radius:2px">Go to my dashboard</a></p>
-      <p style="${P}">List early and you'll lock in our <a href="${SITE}/vendor-memberships.html" style="color:#C97A5A">founding rate</a> of ₦20,000 a month from March, with the Founding Vendor badge and priority placement in the directory. It's for our first 50 vendors, or anyone who lists by 31 January 2027.</p>
+      <p style="${P}">List early and you'll get our <a href="${SITE}/vendor-memberships.html" style="color:#C97A5A">founding rate</a> of ₦20,000 a month from March to December 2027, with the Founding Vendor badge and priority placement in the directory. It's for our first 50 vendors, or anyone who lists by 31 January 2027.</p>
       <p style="margin:18px 0 0;font-size:14px;line-height:1.6;color:#8A7C6F">Questions? Reply to this email or message us on WhatsApp at 0813 918 9496. We're always happy to help.</p>
       <p style="margin:18px 0 0;font-size:15px;color:#5B4636">Ganiat Asuni<br><span style="color:#8A7C6F;font-size:13px">Founder, Vendoor Connect</span></p>
     </div>

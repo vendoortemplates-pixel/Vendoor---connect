@@ -14,8 +14,23 @@ const DAY = 24 * 3600 * 1000;
 const FREE_UNTIL = PLAN.freeUntil.replace('T', ' ').replace('Z', '');
 const FOUNDING_CLOSES = PLAN.foundingCloses.replace('T', ' ').replace('Z', '');
 
-function isFounding(l) { return l && l.membership === 'founding' && (!l.membership_until || new Date(l.membership_until) > new Date()); }
-function priceFor(l) { return isFounding(l) ? PLAN.foundingPrice : PLAN.standardPrice; }
+// The founding rate runs until PLAN.foundingEnds (31 Dec 2027); after that every
+// listing pays the standard rate of that time. The Founding Vendor badge stays.
+function foundingRateOpen() { return !PLAN.foundingEnds || Date.now() < new Date(PLAN.foundingEnds).getTime(); }
+function hasFoundingBadge(l) { return l && l.membership === 'founding' && (!l.membership_until || new Date(l.membership_until) > new Date()); }
+function isFounding(l) { return hasFoundingBadge(l) && foundingRateOpen(); }
+// The month being paid for starts at the current due date if it hasn't passed by
+// more than the grace days, otherwise today. Founding price only for months that
+// start before the founding rate ends (so a December payment for January 2028
+// is already at the standard rate).
+function periodStart(l) {
+  const until = l && l.paid_until ? new Date(l.paid_until).getTime() : 0;
+  return until && until > Date.now() - PLAN.graceDays * DAY ? until : Date.now();
+}
+function foundingFor(l) {
+  return hasFoundingBadge(l) && (!PLAN.foundingEnds || periodStart(l) < new Date(PLAN.foundingEnds).getTime());
+}
+function priceFor(l) { return foundingFor(l) ? PLAN.foundingPrice : PLAN.standardPrice; }
 
 // What the vendor sees on their dashboard.
 function stateOf(l, hasPaid) {
@@ -47,4 +62,4 @@ async function setUpNewListing(db, listingId) {
   `;
 }
 
-module.exports = { FREE_UNTIL, FOUNDING_CLOSES, PLAN, isFounding, priceFor, stateOf, setUpNewListing };
+module.exports = { FREE_UNTIL, FOUNDING_CLOSES, PLAN, isFounding, foundingFor, hasFoundingBadge, foundingRateOpen, priceFor, stateOf, setUpNewListing };

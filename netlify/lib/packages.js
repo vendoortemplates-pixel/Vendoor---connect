@@ -140,10 +140,15 @@ async function verifyAndApply(reference) {
 
   let until = null;
   try {
-    // One more month on top of whatever time the listing already has.
+    // One more month. Paid ahead or paid late within the grace days: the new
+    // month runs on from the old due date (they stayed listed while late), so
+    // renewal dates don't drift. Paused or never paid: a month from today.
     const rows = rowsOf(await db.sql`
       UPDATE listings SET plan_reminded = NULL,
-        paid_until = GREATEST(COALESCE(paid_until, NOW()::timestamp), NOW()::timestamp) + INTERVAL '1 month'
+        paid_until = CASE
+          WHEN paid_until IS NOT NULL AND paid_until > NOW()::timestamp - (${String(PLAN.graceDays)} || ' days')::interval
+            THEN paid_until + INTERVAL '1 month'
+          ELSE NOW()::timestamp + INTERVAL '1 month' END
       WHERE id = ${listingId} RETURNING paid_until AS until`);
     until = rows[0] ? rows[0].until : null;
     await db.sql`UPDATE package_orders SET active_until = ${until} WHERE reference = ${tx.reference}`;

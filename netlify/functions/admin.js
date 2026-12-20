@@ -14,6 +14,7 @@
 const { getDb, rowsOf, json, parseBody, currentUser, isAdmin, FOUNDING_LIMIT } = require('../lib/common');
 const { sendOrderEmail, sendReviewerEmail, sendVendorDisputeEmail } = require('../lib/email');
 const { announcePublished, linkHeldReview } = require('../lib/review-publish');
+const { emailBackup } = require('../lib/backup');
 const { runDigest, matchReferrals } = require('../lib/vendor-updates');
 
 exports.handler = async (event, context) => {
@@ -162,6 +163,10 @@ exports.handler = async (event, context) => {
         if (!out.ok) return json(500, { error: 'The email could not be sent. Please try again.' });
         await db.sql`UPDATE reviews SET info_requested_at = NOW(), info_note = ${note} WHERE id = ${reviewId}`;
         return json(200, { ok: true });
+      }
+      if (data.action === 'backup-now') {
+        const out = await emailBackup(db, user.email);
+        return out.ok ? json(200, { ok: true }) : json(500, { error: 'The backup email could not be sent. Please try again.' });
       }
       if (data.action === 'digest-preview') {
         const out = await runDigest(db, { previewTo: user.email });
