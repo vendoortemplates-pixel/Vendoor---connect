@@ -14,7 +14,8 @@ exports.handler = async (event, context) => {
     const reviews = rowsOf(await db.sql`
       SELECT r.id, r.vendor_id, r.vendor_name, r.reviewer_name, r.rating, r.review_text, r.event_type,
              r.event_date, r.event_area, r.service_provided, r.verification,
-             r.vendor_reply, r.vendor_reply_at, r.disputed_at, r.dispute_resolved_at, r.created_at
+             r.vendor_reply, r.vendor_reply_at, r.disputed_at, r.dispute_resolved_at, r.dispute_outcome, r.dispute_hidden,
+             COALESCE(r.published_at, r.created_at) AS published_at, r.created_at
       FROM reviews r JOIN listings l ON l.id = r.vendor_id
       WHERE l.vendor_id = ${user.sub} AND r.status = 'approved' AND COALESCE(review_type, 'vendor') = 'vendor'
       ORDER BY r.created_at DESC
@@ -22,9 +23,9 @@ exports.handler = async (event, context) => {
     const waiting = rowsOf(await db.sql`
       SELECT r.id, r.vendor_id, r.vendor_name, r.reviewer_name, r.rating, r.review_text, r.event_type,
              r.event_date, r.event_area, r.service_provided, r.verification, r.vendor_asked_at,
-             r.vendor_responded_at, r.vendor_response_note, r.created_at
+             r.vendor_responded_at, r.vendor_response_note, r.status, r.created_at
       FROM reviews r JOIN listings l ON l.id = r.vendor_id
-      WHERE l.vendor_id = ${user.sub} AND r.status = 'pending' AND COALESCE(review_type, 'vendor') = 'vendor'
+      WHERE l.vendor_id = ${user.sub} AND r.status IN ('pending', 'approved') AND COALESCE(review_type, 'vendor') = 'vendor'
         AND r.verification IN ('awaiting_vendor', 'follow_up')
       ORDER BY r.created_at DESC
     `);

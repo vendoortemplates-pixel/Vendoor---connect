@@ -6,11 +6,14 @@
 //   POST { action: 'resend-email', reference }
 //   POST { action: 'founding-on'|'founding-off'|'add-month', listingId }
 //   POST { action: 'inquiry-status', inquiryId, status }
-//   POST { action: 'resolve-dispute', reviewId }
+//   POST { action: 'dispute-hide'|'dispute-show', reviewId }        hide a review while its dispute is checked
+//   POST { action: 'request-proof', reviewId, note }                  ask both sides for proof within 10 days
+//   POST { action: 'resolve-dispute', reviewId, outcome: 'keep'|'remove', note }
 //   POST { action: 'mark-verified', reviewId }  (owner checked the event herself)
 //   GET ?view=liaison; POST { action: 'liaison-status', requestId, status }
 const { getDb, rowsOf, json, parseBody, currentUser, isAdmin, FOUNDING_LIMIT } = require('../lib/common');
-const { sendOrderEmail, sendReviewerEmail, sendVendorNewReviewEmail } = require('../lib/email');
+const { sendOrderEmail, sendReviewerEmail, sendVendorDisputeEmail } = require('../lib/email');
+const { announcePublished } = require('../lib/review-publish');
 const { runDigest, matchReferrals } = require('../lib/vendor-updates');
 
 exports.handler = async (event, context) => {
@@ -28,6 +31,7 @@ exports.handler = async (event, context) => {
         const r = rowsOf(await db.sql`
           SELECT
             (SELECT COUNT(*)::int FROM reviews WHERE status = 'pending') AS pending_reviews,
+            (SELECT COUNT(*)::int FROM reviews WHERE status = 'awaiting_email') AS awaiting_email_reviews,
             (SELECT COUNT(*)::int FROM reviews WHERE status = 'approved') AS approved_reviews,
             (SELECT COUNT(*)::int FROM listings) AS listings,
             (SELECT COUNT(*)::int FROM orders) AS orders,
@@ -56,7 +60,9 @@ exports.handler = async (event, context) => {
                  review_text, event_type, vendor_reply, status, COALESCE(review_type, 'vendor') AS review_type, created_at,
                  dispute_reason, disputed_at, dispute_resolved_at, info_requested_at, info_note,
                  event_date, event_area, service_provided, reviewer_phone, order_reference, verification,
-                 vendor_asked_at, vendor_responded_at, vendor_response_note, verified_at
+                 vendor_asked_at, vendor_responded_at, vendor_response_note, verified_at,
+                 auto_flags, email_confirmed_at, published_at, dispute_reason_code, dispute_hidden,
+                 proof_requested_at, proof_due_at, dispute_outcome
           FROM reviews
           WHERE (${status} = 'disputed' AND status = 'approved' AND disputed_at IS NOT NULL AND dispute_resolved_at IS NULL) OR (${status} <> 'disputed' AND status = ${status})
           ORDER BY created_at DESC LIMIT 300
@@ -136,23 +142,14 @@ exports.handler = async (event, context) => {
 
       if (reviewId && (data.action === 'approve' || data.action === 'reject')) {
         const status = data.action === 'approve' ? 'approved' : 'rejected';
-        await db.sql`UPDATE reviews SET status = ${status}, moderated_at = NOW() WHERE id = ${reviewId}`;
+        const r = rowsOf(await db.sql`
+          UPDATE reviews SET status = ${status}, moderated_at = NOW(),
+                 published_at = CASE WHEN ${status} = 'approved' THEN COALESCE(published_at, NOW()) ELSE published_at END
+          WHERE id = ${reviewId} RETURNING *
+        `)[0];
         let emailed = false;
-        if (status === 'approved') {
-          // Tell the reviewer (and the vendor) once, the first time it goes live.
-          const r = rowsOf(await db.sql`
-            UPDATE reviews SET published_email_at = NOW() WHERE id = ${reviewId} AND published_email_at IS NULL RETURNING *
-          `)[0];
-          if (r) {
-            const out = await sendReviewerEmail('published', r).catch(() => ({ ok: false }));
-            emailed = !!(out && out.ok);
-            if (!out || !out.ok) await db.sql`UPDATE reviews SET published_email_at = NULL WHERE id = ${reviewId}`;
-            if (r.review_type !== 'platform' && r.vendor_id) {
-              const l = rowsOf(await db.sql`SELECT vendor_email FROM listings WHERE id = ${r.vendor_id}`)[0];
-              if (l) await sendVendorNewReviewEmail(l.vendor_email, r).catch(() => {});
-            }
-          }
-        }
+        // Tell the reviewer (and the vendor) once, the first time it goes live.
+        if (r && status === 'approved') emailed = (await announcePublished(db, r)).emailed;
         return json(200, { ok: true, emailed });
       }
       if (reviewId && data.action === 'ask-info') {
@@ -246,9 +243,43 @@ exports.handler = async (event, context) => {
         await db.sql`UPDATE messages SET status = ${st} WHERE id = ${mid}`;
         return json(200, { ok: true });
       }
+      if (reviewId && (data.action === 'dispute-hide' || data.action === 'dispute-show')) {
+        const hide = data.action === 'dispute-hide';
+        await db.sql`UPDATE reviews SET dispute_hidden = ${hide} WHERE id = ${reviewId}`;
+        return json(200, { ok: true, hidden: hide });
+      }
+      if (reviewId && data.action === 'request-proof') {
+        const note = String(data.note || '').trim().slice(0, 1500);
+        const r = rowsOf(await db.sql`
+          UPDATE reviews SET proof_requested_at = NOW(), proof_due_at = NOW() + INTERVAL '10 days'
+          WHERE id = ${reviewId} AND disputed_at IS NOT NULL RETURNING *
+        `)[0];
+        if (!r) return json(404, { error: 'Dispute not found.' });
+        const l = r.vendor_id ? rowsOf(await db.sql`SELECT vendor_email FROM listings WHERE id = ${r.vendor_id}`)[0] : null;
+        const [a, b] = await Promise.all([
+          sendReviewerEmail('proof', r, note).catch(() => ({ ok: false })),
+          l ? sendVendorDisputeEmail(l.vendor_email, r, 'proof', note).catch(() => ({ ok: false })) : { ok: false }
+        ]);
+        return json(200, { ok: true, reviewerEmailed: !!(a && a.ok), vendorEmailed: !!(b && b.ok), dueAt: r.proof_due_at });
+      }
       if (reviewId && data.action === 'resolve-dispute') {
-        await db.sql`UPDATE reviews SET dispute_resolved_at = NOW() WHERE id = ${reviewId}`;
-        return json(200, { ok: true });
+        const outcome = data.outcome === 'remove' ? 'removed' : 'kept';
+        const note = String(data.note || '').trim().slice(0, 1000);
+        const r = rowsOf(await db.sql`
+          UPDATE reviews SET dispute_resolved_at = NOW(), dispute_outcome = ${outcome}, dispute_hidden = FALSE,
+                 status = CASE WHEN ${outcome} = 'removed' THEN 'rejected' ELSE status END,
+                 moderated_at = CASE WHEN ${outcome} = 'removed' THEN NOW() ELSE moderated_at END
+          WHERE id = ${reviewId} RETURNING *
+        `)[0];
+        if (!r) return json(404, { error: 'Review not found.' });
+        if (r.disputed_at) {
+          const l = r.vendor_id ? rowsOf(await db.sql`SELECT vendor_email FROM listings WHERE id = ${r.vendor_id}`)[0] : null;
+          await Promise.all([
+            sendReviewerEmail(outcome, r, outcome === 'removed' ? note : '').catch(() => {}),
+            l ? sendVendorDisputeEmail(l.vendor_email, r, outcome).catch(() => {}) : null
+          ]);
+        }
+        return json(200, { ok: true, outcome });
       }
       return json(400, { error: 'Unknown action.' });
     }

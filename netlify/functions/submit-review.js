@@ -1,12 +1,16 @@
-// Public: submit a review. Every review must be tied to a real event before
-// it can be published, and every review still waits for the owner's approval.
+// Public: submit a review. Every review names a real event. It goes live as
+// soon as the reviewer clicks the confirm link in their email AND it passes the
+// automatic checks (netlify/lib/review-checks.js). Flagged reviews wait for the
+// owner. Vendor reviews go live before the vendor confirms; the Verified client
+// badge is added once they confirm (or the owner verifies the event).
 //
 //   Vendor reviews: only for vendors listed on Vendoor Connect. The reviewer
-//   gives the event details, and the vendor is asked to confirm the event
-//   (or follow up with the client). Vendors can't hide a review.
+//   gives the event details, and once live the vendor is asked to confirm the
+//   event (or follow up with the client). Vendors can't hide a review.
 //
 //   Review links (?code=...): sent by a vendor or by us for one client and one
-//   event, so the review arrives already verified.
+//   event, so the review arrives already verified. If the reviewer uses the
+//   same email the link was sent to, there's no email step.
 //
 //   Reviews of Vendoor Connect: only from people we've served. The email must
 //   match an order, a liaison request or a custom planner request, or the
@@ -14,8 +18,10 @@
 //
 // Spam protection: hidden honeypot field, length limits, max 5 reviews per
 // visitor per day, and one review per email per vendor.
-const { getDb, rowsOf, json, parseBody, clean, ipHash, normalizePhone } = require('../lib/common');
-const { notifyOwner, sendReviewerEmail, sendVendorConfirmRequest, eventLine } = require('../lib/email');
+const { getDb, rowsOf, json, parseBody, clean, ipHash, normalizePhone, newToken } = require('../lib/common');
+const { sendReviewerEmail } = require('../lib/email');
+const { reviewFlags } = require('../lib/review-checks');
+const { finishConfirmedReview } = require('../lib/review-publish');
 const { addSubscriber } = require('../lib/vendor-updates');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -26,7 +32,7 @@ exports.handler = async (event) => {
   if (!data) return json(400, { error: 'Invalid request.' });
 
   // Bots fill every field; humans never see this one.
-  if (data.website) return json(200, { ok: true, status: 'pending' });
+  if (data.website) return json(200, { ok: true, status: 'awaiting_email' });
 
   const code = clean(data.code, 80);
   let isPlatform = data.reviewType === 'platform';
@@ -113,52 +119,48 @@ exports.handler = async (event) => {
     }
 
     const dupe = rowsOf(await db.sql`
-      SELECT id FROM reviews
+      SELECT * FROM reviews
       WHERE reviewer_email = ${reviewerEmail} AND LOWER(TRIM(vendor_name)) = LOWER(${vendorName})
         AND review_type = ${isPlatform ? 'platform' : 'vendor'} AND status <> 'rejected'
         AND (${eventDate}::text IS NULL OR COALESCE(event_date, '') = ${eventDate || ''})
       LIMIT 1
     `);
     if (dupe.length) {
+      // Never confirmed last time: send the confirm link again instead of blocking them.
+      if (dupe[0].status === 'awaiting_email' && dupe[0].email_token) {
+        await sendReviewerEmail('confirm', dupe[0]).catch(() => {});
+        return json(200, { ok: true, status: 'awaiting_email', resent: true, verification: dupe[0].verification });
+      }
       return json(409, { error: isPlatform ? 'You have already reviewed Vendoor Connect. Thank you!' : 'You have already reviewed this vendor for this event. Thank you!' });
     }
 
+    const token = newToken();
     const saved = rowsOf(await db.sql`
       INSERT INTO reviews (vendor_name, vendor_category, vendor_id, reviewer_name, reviewer_email, reviewer_phone,
                            rating, review_text, event_type, event_date, event_area, service_provided, order_reference,
-                           verification, vendor_asked_at, invite_id, verified_at, ip_hash, status, review_type)
+                           verification, invite_id, verified_at, ip_hash, status, review_type, email_token)
       VALUES (${vendorName}, ${vendorCategory}, ${vendorId}, ${reviewerName}, ${reviewerEmail}, ${reviewerPhone || null},
               ${rating}, ${reviewText}, ${eventType}, ${eventDate}, ${eventArea}, ${service}, ${orderRef},
-              ${verification}, CASE WHEN ${verification} = 'awaiting_vendor' THEN NOW() END, ${invite ? invite.id : null},
+              ${verification}, ${invite ? invite.id : null},
               CASE WHEN ${verification} = 'awaiting_vendor' THEN NULL ELSE NOW() END,
-              ${ip}, 'pending', ${isPlatform ? 'platform' : 'vendor'})
+              ${ip}, 'awaiting_email', ${isPlatform ? 'platform' : 'vendor'}, ${token})
       RETURNING *
     `)[0];
+    const flags = await reviewFlags(db, rowsOf, saved, vendorEmail).catch(() => []);
+    if (flags.length) {
+      await db.sql`UPDATE reviews SET auto_flags = ${flags.join(',')} WHERE id = ${saved.id}`;
+      saved.auto_flags = flags.join(',');
+    }
     if (invite) await db.sql`UPDATE review_invites SET used_at = NOW(), review_id = ${saved.id} WHERE id = ${invite.id}`;
     if (data.subscribe === true) await addSubscriber(db, { email: reviewerEmail, name: reviewerName, source: 'review' }).catch(() => {});
 
-    const how = {
-      invited: 'Came from a review link, so the event is already verified.',
-      client_match: 'Their email matches one of our orders or requests' + (orderRef ? ' (order ' + orderRef + ')' : '') + '.',
-      awaiting_vendor: 'We have asked ' + vendorName + ' to confirm the event.'
-    }[verification];
-
-    // Emails never block the review from being saved.
-    await Promise.all([
-      sendReviewerEmail('received', saved).catch(e => console.error('review received email', e)),
-      verification === 'awaiting_vendor'
-        ? sendVendorConfirmRequest(vendorEmail, saved).catch(e => console.error('vendor confirm email', e))
-        : null,
-      notifyOwner('New review: ' + vendorName + ' (' + rating + ' stars)', [
-        reviewerName + ' (' + reviewerEmail + (reviewerPhone ? ', ' + reviewerPhone : '') + ') reviewed ' + vendorName + (isPlatform ? ' (our platform)' : '') + '.',
-        'Event: ' + (eventLine(saved) || 'not given') + (service ? '. Service: ' + service : ''),
-        'Rating: ' + rating + ' out of 5',
-        'Review: ' + reviewText,
-        'Verification: ' + how,
-        'Approve it, reject it, or ask for more details on the admin page (Waiting for approval).'
-      ], reviewerEmail).catch(e => console.error('owner review email', e))
-    ]);
-    return json(200, { ok: true, status: 'pending', verification });
+    // A review link sent to this exact email already proves who they are.
+    if (invite && String(invite.client_email || '').toLowerCase() === reviewerEmail) {
+      const out = await finishConfirmedReview(db, saved);
+      return json(200, { ok: true, status: out.status, verification });
+    }
+    const sent = await sendReviewerEmail('confirm', saved).catch(e => { console.error('review confirm email', e); return { ok: false }; });
+    return json(200, { ok: true, status: 'awaiting_email', emailed: !!(sent && sent.ok), verification });
   } catch (err) {
     console.error('submit-review error:', err);
     return json(500, { error: 'Something went wrong submitting your review. Please try again.' });

@@ -12,11 +12,11 @@ exports.handler = async (event) => {
     const db = getDb();
     const result = await db.sql`
       SELECT id, vendor_name, vendor_category, vendor_id, reviewer_name, rating, review_text,
-             event_type, event_date, event_area, verification, vendor_reply, vendor_reply_at, review_type, created_at
+             event_type, event_date, event_area, verification, vendor_reply, vendor_reply_at, review_type, COALESCE(published_at, created_at) AS created_at
       FROM reviews
-      WHERE status = 'approved' AND COALESCE(review_type, 'vendor') = ${type}
+      WHERE status = 'approved' AND NOT COALESCE(dispute_hidden, FALSE) AND COALESCE(review_type, 'vendor') = ${type}
         AND (${vendorId} = 0 OR vendor_id = ${vendorId})
-      ORDER BY created_at DESC
+      ORDER BY COALESCE(published_at, created_at) DESC
       LIMIT ${limit}
     `;
     // The verification state becomes a simple yes/no; nothing private is returned.

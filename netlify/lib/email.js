@@ -236,7 +236,7 @@ function buildWelcomeEmail() {
       <p style="${P}">Your vendor account is confirmed. Thank you for joining a growing community of event businesses that clients can find, trust and book with confidence.</p>
       <p style="${P}"><strong>Three steps to get seen:</strong></p>
       <p style="${P}">1. <strong>Create your listing.</strong> It's free until 28 February 2027. Add your best photo, your city, your starting price and your WhatsApp number so clients can reach you in one tap.</p>
-      <p style="${P}">2. <strong>Ask your past clients for reviews.</strong> Your dashboard gives you a link to share. Every review is checked by our team before it goes live, so honest feedback really counts.</p>
+      <p style="${P}">2. <strong>Ask your past clients for reviews.</strong> Your dashboard gives you a link to share. Every review is tied to a real event, and confirming your clients adds a Verified client badge, so honest feedback really counts.</p>
       <p style="${P}">3. <strong>Reply to your reviews.</strong> A thoughtful reply shows the next client exactly how you treat people.</p>
       <p style="margin:24px 0 24px"><a href="${SITE}/vendor-portal.html" style="display:inline-block;background:#C97A5A;color:#fff;text-decoration:none;font-weight:bold;font-size:15px;padding:14px 30px;border-radius:2px">Go to my dashboard</a></p>
       <p style="${P}">List early and you'll lock in our <a href="${SITE}/vendor-memberships.html" style="color:#C97A5A">founding rate</a> of ₦20,000 a month from March, with the Founding Vendor badge and priority placement in the directory. It's for our first 50 vendors, or anyone who lists by 31 January 2027.</p>
@@ -307,8 +307,85 @@ function reviewLink(r) {
     : (r.vendor_id ? SITE + '/vendor-profile.html?id=' + r.vendor_id : SITE + '/reviews.html');
 }
 // stage: 'received' | 'published' | 'info'
+const POLICY_URL = SITE + '/review-policy.html';
+function niceDate(d) {
+  try { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' }); } catch (e) { return ''; }
+}
+// Emails for the go-live flow and for disputes. The reviewer never sees the vendor's reasons.
+async function sendReviewFlowEmail(stage, r, note) {
+  const first = esc(String(r.reviewer_name || '').split(' ')[0]);
+  const about = esc(reviewAbout(r));
+  const hi = 'Hi' + (first ? ' ' + first : '') + ', ';
+  let subject, html;
+  if (stage === 'confirm') {
+    subject = 'Confirm your review of ' + reviewAbout(r);
+    html = reviewShell('One click to publish your review',
+      `<p style="${RP}">${hi}thank you for reviewing <strong>${about}</strong>. Please confirm this is your email address and your review will go live.</p>${quoteBox(r)}` +
+      `<p style="${RP}">If you didn't write this review, you can ignore this email and nothing will be published.</p>`,
+      { text: 'Confirm and publish my review', url: SITE + '/reviews.html?confirm=' + encodeURIComponent(r.email_token) + '#write' });
+  } else if (stage === 'checking') {
+    subject = 'Your review of ' + reviewAbout(r) + ' is being checked';
+    html = reviewShell('Thank you, we\'re taking a quick look',
+      `<p style="${RP}">${hi}your email is confirmed. Our automatic checks asked a member of our team to read your review before it goes live. This usually happens when a review has a phone number, link or strong language in it. We aim to finish within 48 hours and will email you either way.</p>${quoteBox(r)}` +
+      `<p style="${RP}">You can read what we publish in our <a href="${POLICY_URL}" style="color:#8A6A3B">review policy</a>.</p>`);
+  } else if (stage === 'disputed') {
+    subject = 'We\'re checking your review of ' + reviewAbout(r);
+    html = reviewShell('Your review is being checked',
+      `<p style="${RP}">${hi}${about} has asked us to check your review against our <a href="${POLICY_URL}" style="color:#8A6A3B">review policy</a>. This is a normal part of how we keep reviews fair.</p>${quoteBox(r)}` +
+      `<p style="${RP}">You don't need to do anything right now. If we need proof of your booking, such as an invoice, receipt, bank transfer or booking message, we'll email you and give you 10 days to send it. Proof is never shown publicly.</p>`);
+  } else if (stage === 'proof') {
+    subject = 'Please send proof of your booking with ' + reviewAbout(r);
+    html = reviewShell('Can you help us confirm your booking?',
+      `<p style="${RP}">${hi}as part of checking your review of <strong>${about}</strong>, please reply to this email with proof that you booked them, such as an invoice, receipt, bank transfer screenshot or booking message.</p>` +
+      (note ? `<div style="background:#FBF7F1;padding:14px 18px;margin:0 0 18px;font-size:15px;line-height:1.7;color:#5B4636">${esc(note).replace(/\n/g, '<br>')}</div>` : '') +
+      `<p style="${RP}"><strong>Please reply by ${esc(niceDate(r.proof_due_at))}.</strong> Proof is never shown publicly and is only seen by our team.</p>${quoteBox(r)}`, null, true);
+  } else if (stage === 'kept') {
+    subject = 'Your review of ' + reviewAbout(r) + ' stays up';
+    html = reviewShell('Your review stays up',
+      `<p style="${RP}">${hi}we've finished checking your review of <strong>${about}</strong>. It meets our review policy and stays published. Thank you for your patience.</p>`,
+      { text: 'See your review', url: reviewLink(r) });
+  } else if (stage === 'removed') {
+    subject = 'An update on your review of ' + reviewAbout(r);
+    html = reviewShell('An update on your review',
+      `<p style="${RP}">${hi}we've finished checking your review of <strong>${about}</strong>. We found that it doesn't meet our <a href="${POLICY_URL}" style="color:#8A6A3B">review policy</a>, so it is no longer published.</p>` +
+      (note ? `<p style="${RP}">${esc(note)}</p>` : '') +
+      `<p style="${RP}">If you think we've made a mistake, just reply to this email.</p>`, null);
+  } else return { ok: false };
+  return sendResend({ to: [r.reviewer_email], subject, html });
+}
+
+// Tells the vendor where their dispute stands.
+async function sendVendorDisputeEmail(vendorEmail, r, stage, note) {
+  if (!vendorEmail) return { ok: false };
+  const name = esc(r.vendor_name);
+  let subject, html;
+  if (stage === 'received') {
+    subject = 'We received your review dispute';
+    html = reviewShell('Your dispute is with our team',
+      `<p style="${RP}">We've received your dispute of a review of <strong>${name}</strong>. The review stays up while we check it against our <a href="${POLICY_URL}" style="color:#8A6A3B">review policy</a>, unless we decide to hide it during the check. We'll email you when we decide.</p>${quoteBox(r)}`, null);
+  } else if (stage === 'proof') {
+    subject = 'Please send proof for your review dispute';
+    html = reviewShell('Can you send us proof?',
+      `<p style="${RP}">To finish checking your dispute of a review of <strong>${name}</strong>, please reply to this email with anything that supports it, such as your booking records or messages with this client.</p>` +
+      (note ? `<div style="background:#FBF7F1;padding:14px 18px;margin:0 0 18px;font-size:15px;line-height:1.7;color:#5B4636">${esc(note).replace(/\n/g, '<br>')}</div>` : '') +
+      `<p style="${RP}"><strong>Please reply by ${esc(niceDate(r.proof_due_at))}.</strong> We have asked the reviewer for proof too.</p>${quoteBox(r)}`, null, true);
+  } else if (stage === 'kept') {
+    subject = 'Decision on your review dispute';
+    html = reviewShell('The review stays up',
+      `<p style="${RP}">We've checked the review of <strong>${name}</strong> against our review policy and it stays published. We don't decide who is right in a disagreement; we only check against the policy. You can still post a public reply from your dashboard.</p>${quoteBox(r)}`,
+      { text: 'Reply from my dashboard', url: SITE + '/vendor-portal.html?tab=reviews' });
+  } else if (stage === 'removed') {
+    subject = 'Decision on your review dispute';
+    html = reviewShell('The review has been removed',
+      `<p style="${RP}">We've checked the review of <strong>${name}</strong> and found that it doesn't meet our review policy, so it is no longer published.</p>${quoteBox(r)}`, null);
+  } else return { ok: false };
+  return sendResend({ to: [vendorEmail], subject, html });
+}
+
+const FLOW_STAGES = ['confirm', 'checking', 'disputed', 'proof', 'kept', 'removed'];
 async function sendReviewerEmail(stage, r, note) {
   if (!r || !r.reviewer_email) return { ok: false };
+  if (FLOW_STAGES.indexOf(stage) !== -1) return sendReviewFlowEmail(stage, r, note);
   const first = esc(String(r.reviewer_name || '').split(' ')[0]);
   const about = esc(reviewAbout(r));
   let subject, html;
@@ -350,12 +427,12 @@ function eventBox(r) {
 async function sendVendorConfirmRequest(vendorEmail, r) {
   if (!vendorEmail) return { ok: false };
   const first = esc(String(r.reviewer_name || '').split(' ')[0]);
-  return sendResend({ to: [vendorEmail], subject: 'Please confirm an event for a new review',
+  return sendResend({ to: [vendorEmail], subject: 'You have a new review. Please confirm the event',
     html: reviewShell('A client has reviewed your business',
-      `<p style="${RP}"><strong>${first || 'A client'}</strong> has written a review of <strong>${esc(r.vendor_name)}</strong> for this event:</p>${eventBox(r)}${quoteBox(r)}` +
-      `<p style="${RP}">Every review on Vendoor Connect is tied to a real event. From your dashboard you can:</p>` +
-      `<p style="${RP}"><strong>Confirm the event</strong> if this was your client, or <strong>follow up with the client</strong> if you'd like to talk it through first, or if you don't recognise the booking.</p>` +
-      `<p style="${RP}">Reviews can't be removed by vendors, but your answer helps us publish it fairly. Please respond within 7 days.</p>`,
+      `<p style="${RP}"><strong>${first || 'A client'}</strong> has reviewed <strong>${esc(r.vendor_name)}</strong> for this event. The review is now live on your profile.</p>${eventBox(r)}${quoteBox(r)}` +
+      `<p style="${RP}">From your dashboard you can:</p>` +
+      `<p style="${RP}"><strong>Confirm the event</strong> if this was your client. A <strong>Verified client</strong> badge then shows on the review.<br><strong>Follow up with the client</strong> if you'd like to talk it through, or if you don't recognise the booking.<br><strong>Reply publicly</strong> so future clients hear your side.</p>` +
+      `<p style="${RP}">Vendors can't remove or hide reviews. If you believe this person was never your client, or the review breaks our <a href="${POLICY_URL}" style="color:#8A6A3B">review policy</a>, you can dispute it once from your dashboard.</p>`,
       { text: 'Respond from my dashboard', url: SITE + '/vendor-portal.html?tab=reviews' }) });
 }
 
@@ -383,10 +460,10 @@ async function sendClientFollowUp(r, listing, note) {
   const contact = [listing && listing.whatsapp ? 'WhatsApp ' + listing.whatsapp : '', listing && listing.vendor_email ? listing.vendor_email : ''].filter(Boolean).map(esc).join(' or ');
   return sendResend({ to: [r.reviewer_email], subject: esc(r.vendor_name) + ' would like to follow up on your review',
     html: reviewShell('A message about your review',
-      `<p style="${RP}">Hi${first ? ' ' + first : ''}, thank you again for reviewing <strong>${esc(r.vendor_name)}</strong>. Before your review is published, they've asked to follow up with you:</p>` +
+      `<p style="${RP}">Hi${first ? ' ' + first : ''}, thank you again for reviewing <strong>${esc(r.vendor_name)}</strong>. They've asked to follow up with you about it:</p>` +
       `<div style="background:#FBF7F1;padding:14px 18px;margin:0 0 18px;font-size:15px;line-height:1.7;color:#5B4636">${esc(note || '').replace(/\n/g, '<br>')}</div>` +
       (contact ? `<p style="${RP}">You can reach them on ${contact}.</p>` : '') +
-      `<p style="${RP}">Your review has not been changed or removed, and only you can edit it. If anything was resolved, or you'd like to update your review, just reply to this email. Otherwise we'll continue to publish it.</p>`, null) });
+      `<p style="${RP}">Your review has not been changed or removed, and only you can change it. If things were resolved and you'd like to update your review, just reply to this email. Otherwise it stays as it is.</p>`, null) });
 }
 
 // Tells a listed vendor that a new review of their business is live.
@@ -398,4 +475,4 @@ async function sendVendorNewReviewEmail(vendorEmail, r) {
       { text: 'Reply from my dashboard', url: SITE + '/vendor-portal.html' }) });
 }
 
-module.exports = { eventLine, sendVendorConfirmRequest, sendReviewInvite, sendClientFollowUp, sendReviewerEmail, sendVendorNewReviewEmail, sendVendorWelcome, buildWelcomeEmail, sendOrderEmail, buildEmail, notifyOwner, sendPackageEmail, buildPackageEmail };
+module.exports = { sendVendorDisputeEmail, eventLine, sendVendorConfirmRequest, sendReviewInvite, sendClientFollowUp, sendReviewerEmail, sendVendorNewReviewEmail, sendVendorWelcome, buildWelcomeEmail, sendOrderEmail, buildEmail, notifyOwner, sendPackageEmail, buildPackageEmail };

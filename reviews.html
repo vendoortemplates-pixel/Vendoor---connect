@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Reviews of Nigerian event vendors | Vendoor Connect</title>
-    <meta name="description" content="Honest reviews of Nigerian event vendors, written by real clients and checked by our team before they appear. Leave yours.">
+    <meta name="description" content="Honest reviews of Nigerian event vendors, written by real clients and tied to real events. Leave yours.">
     <link rel="canonical" href="https://vendoorconnect.com/reviews.html">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Vendoor Connect">
     <meta property="og:title" content="Reviews of Nigerian event vendors | Vendoor Connect">
-    <meta property="og:description" content="Honest reviews of Nigerian event vendors, written by real clients and checked by our team before they appear. Leave yours.">
+    <meta property="og:description" content="Honest reviews of Nigerian event vendors, written by real clients and tied to real events. Leave yours.">
     <meta property="og:url" content="https://vendoorconnect.com/reviews.html">
     <meta property="og:image" content="https://vendoorconnect.com/og-image.jpg">
     <meta property="og:image:width" content="1200">
@@ -114,7 +114,7 @@
     <!-- PAGE HEADER -->
     <section class="page-header">
         <h1>Reviews</h1>
-        <p>Honest reviews of Nigerian event vendors, and of Vendoor Connect itself, from real clients. Every review is tied to a real event and checked by our team before it appears.</p>
+        <p>Honest reviews of Nigerian event vendors, and of Vendoor Connect itself, from real clients. Every review is tied to a real event, and negative reviews are published just like positive ones.</p>
         <a href="#write" class="btn page-header-cta">Write a review</a>
     </section>
 
@@ -170,16 +170,22 @@
                 <button type="button" class="type-btn" data-type="vendor" aria-checked="true" role="radio">A vendor</button>
                 <button type="button" class="type-btn" data-type="platform" aria-checked="false" role="radio">Vendoor Connect</button>
             </div>
-            <p class="form-note" id="formIntro">Every review on Vendoor Connect is tied to a real event. Tell us about yours and we'll confirm it with the vendor before your review goes live.</p>
+            <p class="form-note" id="formIntro">Every review on Vendoor Connect is tied to a real event. Once you confirm your email, your review goes live, and the vendor is asked to confirm your booking for the Verified client badge. Read our <a href="review-policy.html">review policy</a>.</p>
             <div class="invite-box" id="inviteBox" hidden>
                 <span>Your review of</span>
                 <strong id="inviteAbout"></strong>
                 <p id="inviteEvent"></p>
             </div>
             <div class="form-error" id="reviewError" role="alert" hidden></div>
+            <div class="form-success-box" id="confirmBox" role="status" hidden>
+                <h3 id="confirmTitle">Publish your review</h3>
+                <p id="confirmText">Loading your review...</p>
+                <button type="button" class="btn btn-block" id="confirmBtn" hidden>Confirm and publish my review</button>
+                <a class="link-btn" id="confirmLink" hidden>See your review</a>
+            </div>
             <div class="form-success-box" id="reviewSuccess" role="status" hidden>
-                <h3>Thank you, your review is in.</h3>
-                <p id="successText">We check every review before it goes live and will email you as soon as it's published.</p>
+                <h3 id="successTitle">Almost done: check your email</h3>
+                <p id="successText">We've sent you a link. Click it to confirm your email and your review goes live.</p>
                 <button type="button" class="link-btn" id="writeAnother">Write another review</button>
             </div>
             <form id="reviewForm" novalidate>
@@ -304,12 +310,14 @@
     <section class="how-reviews vc-blush" id="how-reviews-work">
         <h2>How reviews work on Vendoor Connect</h2>
         <div class="how-reviews-grid">
-            <div><h3>Tied to a real event</h3><p>Every review names the event it's about. The vendor confirms the booking, and the client's contact details stay private.</p></div>
-            <div><h3>Checked before publishing</h3><p>Our team reads every review before it goes live and declines anything fake, abusive or off-topic.</p></div>
-            <div><h3>Vendors can reply</h3><p>Every vendor can respond publicly, so you hear both sides of the story.</p></div>
-            <div><h3>Vendors can't hide reviews</h3><p>A vendor can confirm the event or ask to follow up with the client, but only our team decides what is published.</p></div>
+            <div><h3>Tied to a real event</h3><p>Every review names the event it's about. The client's email and phone number stay private.</p></div>
+            <div><h3>Live once you confirm</h3><p>Confirm your email and your review goes live straight away. Our automatic checks hold back anything with abuse, spam or private details for our team to read first.</p></div>
+            <div><h3>Verified client badge</h3><p>When the vendor confirms the booking, or we check proof, the review shows a Verified client badge.</p></div>
+            <div><h3>Negative reviews stay up</h3><p>Honest good, mixed and bad reviews are all published. Vendors can reply publicly, but they can't hide, edit or remove a review.</p></div>
+            <div><h3>Fair disputes</h3><p>A vendor can dispute a review once, only for set reasons. Both sides can send proof within 10 days, and we check it against our policy.</p></div>
             <div><h3>Never for sale</h3><p>No one can pay to remove, hide or change a review. Paying for a listing never changes a vendor's reviews.</p></div>
         </div>
+        <p class="how-reviews-more"><a href="review-policy.html">Read the full review policy</a></p>
     </section>
 
     <!-- FOOTER -->
@@ -350,7 +358,7 @@
         </div>
         <div class="ed-footer-bottom">
             <span>&copy; 2026 Vendoor Connect. All rights reserved.</span>
-            <nav aria-label="Policies"><a href="terms.html">Terms of sale</a><a href="refund-policy.html">Refund policy</a><a href="delivery-policy.html">Delivery policy</a><a href="privacy-policy.html">Privacy policy</a></nav>
+            <nav aria-label="Policies"><a href="terms.html">Terms of sale</a><a href="refund-policy.html">Refund policy</a><a href="delivery-policy.html">Delivery policy</a><a href="privacy-policy.html">Privacy policy</a><a href="review-policy.html">Review policy</a></nav>
         </div>
     </div></footer>
 
@@ -376,7 +384,7 @@
             var m = document.getElementById('reviewMonth'), y = document.getElementById('reviewYear');
             MONTHS.forEach(function (n) { m.insertAdjacentHTML('beforeend', '<option>' + n + '</option>'); });
             var now = new Date().getFullYear();
-            for (var yr = now; yr >= now - 4; yr--) y.insertAdjacentHTML('beforeend', '<option>' + yr + '</option>');
+            for (var yr = now + 1; yr >= now - 3; yr--) y.insertAdjacentHTML('beforeend', '<option>' + yr + '</option>');
         })();
         function $(id) { return document.getElementById(id); }
 
@@ -391,11 +399,12 @@
             $('platformFields').hidden = !platform || !!invite;
             $('phoneField').hidden = platform || !!invite;
             $('formHeading').textContent = invite ? 'Write your review' : (platform ? 'Review Vendoor Connect' : 'Review a vendor');
-            $('formIntro').textContent = invite
+            $('formIntro').innerHTML = (invite
                 ? 'This link is already linked to your event, so there is nothing to verify.'
                 : (platform
-                    ? 'Reviews of Vendoor Connect come from clients we have worked with.'
-                    : 'Every review on Vendoor Connect is tied to a real event. Tell us about yours and we\'ll confirm it with the vendor before your review goes live.');
+                    ? 'Reviews of Vendoor Connect come from clients we have worked with. Once you confirm your email, your review goes live.'
+                    : 'Every review on Vendoor Connect is tied to a real event. Once you confirm your email, your review goes live, and we ask the vendor to confirm your booking for the Verified client badge.')) +
+                ' <a href="review-policy.html">Review policy</a>';
             $('reviewText').placeholder = platform
                 ? 'How was your experience with Vendoor Connect? Did the planner, the liaison service or the site help you?'
                 : 'What went well? Was anything disappointing? Would you hire them again?';
@@ -519,9 +528,19 @@
             VC.getJSON('/.netlify/functions/submit-review', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
             }).then(function (d) {
-                $('successText').textContent = d.verification === 'awaiting_vendor'
-                    ? 'We\'re confirming your event with the vendor. A member of our team then reads every review before it goes live, and we\'ll email you as soon as yours is published.'
-                    : 'A member of our team reads every review before it goes live, and we\'ll email you as soon as yours is published.';
+                if (d.status === 'approved') {
+                    $('successTitle').textContent = 'Thank you, your review is live.';
+                    $('successText').textContent = 'It passed our checks and is now published. We\'ve emailed you a copy.';
+                } else if (d.status === 'pending') {
+                    $('successTitle').textContent = 'Thank you, your review is in.';
+                    $('successText').textContent = 'A member of our team will take a quick look before it goes live, usually within 48 hours. We\'ll email you either way.';
+                } else {
+                    $('successTitle').textContent = 'Almost done: check your email';
+                    $('successText').textContent = (d.resent ? 'You started this review earlier, so we\'ve sent the link again. ' : 'We\'ve sent a link to ' + payload.reviewerEmail + '. ') +
+                        'Click it to confirm your email and your review goes live straight away, as long as it passes our automatic checks.' +
+                        (d.verification === 'awaiting_vendor' ? ' We\'ll then ask the vendor to confirm your booking, which adds the Verified client badge.' : '') +
+                        ' Can\'t see it? Check your spam or promotions folder.';
+                }
                 $('writeAnother').hidden = !!invite;
                 form.hidden = true;
                 okBox.hidden = false;
@@ -540,6 +559,41 @@
             okBox.hidden = true;
             form.hidden = false;
         });
+
+        // ----- CONFIRM LINK FROM THE EMAIL (?confirm=...) -----
+        (function () {
+            var token = params.get('confirm');
+            if (!token) return;
+            var box = $('confirmBox'), btn = $('confirmBtn'), link = $('confirmLink');
+            form.hidden = true; box.hidden = false;
+            if ($('inviteBox')) $('inviteBox').hidden = true;
+            var api = '/.netlify/functions/review-email-confirm';
+            function done(d) {
+                btn.hidden = true;
+                if (d.link) { link.href = d.link; link.hidden = d.status !== 'approved'; }
+                if (d.status === 'approved') {
+                    $('confirmTitle').textContent = d.already ? 'Your review is already live' : 'Thank you, your review is live';
+                    $('confirmText').textContent = 'Your review of ' + d.about + ' is now published.';
+                } else if (d.status === 'pending') {
+                    $('confirmTitle').textContent = 'Thank you, your email is confirmed';
+                    $('confirmText').textContent = 'Our automatic checks asked a member of our team to read your review of ' + d.about + ' before it goes live. We aim to finish within 48 hours and will email you either way.';
+                } else {
+                    $('confirmTitle').textContent = 'This review is no longer published';
+                    $('confirmText').textContent = 'If you think this is a mistake, email vendoor.templates@gmail.com.';
+                }
+            }
+            VC.getJSON(api + '?token=' + encodeURIComponent(token)).then(function (d) {
+                if (d.status !== 'awaiting_email') return done(Object.assign(d, { already: true }));
+                $('confirmText').textContent = 'You reviewed ' + d.about + ' (' + d.rating + ' out of 5) as ' + d.reviewerName + '. Click below to confirm your email and publish it.';
+                btn.hidden = false;
+            }).catch(function (err) { $('confirmTitle').textContent = 'We couldn\'t open this link'; $('confirmText').textContent = err.message; });
+            btn.addEventListener('click', function () {
+                btn.disabled = true; btn.textContent = 'Publishing...';
+                VC.getJSON(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token }) })
+                    .then(done)
+                    .catch(function (err) { btn.disabled = false; btn.textContent = 'Confirm and publish my review'; $('confirmText').textContent = err.message; });
+            });
+        })();
 
         // ----- FEED -----
         var list = document.getElementById('feedList');

@@ -12,8 +12,8 @@ exports.handler = async (event) => {
              l.whatsapp, l.instagram, (l.photo_data_url IS NOT NULL AND l.photo_data_url <> '') AS has_photo, l.updated_at, l.created_at,
              (l.membership = 'founding' AND (l.membership_until IS NULL OR l.membership_until > NOW())) AS is_founding,
              (l.paid_until IS NOT NULL AND l.paid_until > NOW()::timestamp - INTERVAL '7 days') AS is_live,
-             (SELECT ROUND(AVG(rating)::numeric, 1) FROM reviews WHERE vendor_id = l.id AND status = 'approved' AND COALESCE(review_type, 'vendor') = 'vendor') AS avg_rating,
-             (SELECT COUNT(*)::int FROM reviews WHERE vendor_id = l.id AND status = 'approved' AND COALESCE(review_type, 'vendor') = 'vendor') AS review_count
+             (SELECT ROUND(AVG(rating)::numeric, 1) FROM reviews WHERE vendor_id = l.id AND status = 'approved' AND NOT COALESCE(dispute_hidden, FALSE) AND COALESCE(review_type, 'vendor') = 'vendor') AS avg_rating,
+             (SELECT COUNT(*)::int FROM reviews WHERE vendor_id = l.id AND status = 'approved' AND NOT COALESCE(dispute_hidden, FALSE) AND COALESCE(review_type, 'vendor') = 'vendor') AS review_count
       FROM listings l
       WHERE l.id = ${id} AND COALESCE(l.status, 'active') = 'active'
     `;

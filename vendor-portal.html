@@ -466,8 +466,8 @@
             <!-- REVIEWS TAB -->
             <div id="tabReviews" style="display:none;">
                 <div class="vc-waiting" id="waitingBox" hidden>
-                    <h3>Waiting for your response</h3>
-                    <p class="form-note">Every review on Vendoor Connect is tied to a real event. Confirm the event if this was your client, or follow up with the client if you'd like to talk it through first. Reviews can't be removed by vendors; our team makes the final decision.</p>
+                    <h3>Confirm your clients</h3>
+                    <p class="form-note">These reviews are tied to an event with your business. Confirm the event if this was your client, and the review shows a Verified client badge. If you'd like to talk it through, or you don't recognise the booking, follow up with the client. Vendors can't remove reviews. See our <a href="review-policy.html" target="_blank">review policy</a>.</p>
                     <div id="waitingList"></div>
                 </div>
 
@@ -548,7 +548,7 @@
         </div>
         <div class="ed-footer-bottom">
             <span>&copy; 2026 Vendoor Connect. All rights reserved.</span>
-            <nav aria-label="Policies"><a href="terms.html">Terms of sale</a><a href="refund-policy.html">Refund policy</a><a href="delivery-policy.html">Delivery policy</a><a href="privacy-policy.html">Privacy policy</a></nav>
+            <nav aria-label="Policies"><a href="terms.html">Terms of sale</a><a href="refund-policy.html">Refund policy</a><a href="delivery-policy.html">Delivery policy</a><a href="privacy-policy.html">Privacy policy</a><a href="review-policy.html">Review policy</a></nav>
         </div>
     </div></footer>
 
@@ -976,7 +976,7 @@
             var reviews = d.reviews || [];
             var waiting = d.waiting || [];
             $('reviewsLoading').style.display = 'none';
-            $('reviewCount').textContent = reviews.length + waiting.filter(function (w) { return w.verification === 'awaiting_vendor'; }).length;
+            $('reviewCount').textContent = reviews.length + waiting.filter(function (w) { return w.status === 'pending'; }).length;
             $('reviewsEmpty').style.display = (reviews.length || waiting.length) ? 'none' : 'block';
 
             // New reviews: confirm the event or follow up with the client.
@@ -986,17 +986,17 @@
                 var followed = r.verification === 'follow_up';
                 return '<div class="dash-review dash-waiting" data-id="' + r.id + '">' + VC.stars(r.rating) +
                     '<h4>' + esc(r.reviewer_name) + '</h4>' +
-                    '<p class="review-meta">' + esc(r.vendor_name) + ', received ' + esc(VC.date(r.created_at)) + '</p>' +
+                    '<p class="review-meta">' + esc(r.vendor_name) + ', received ' + esc(VC.date(r.created_at)) + (r.status === 'approved' ? '<span class="review-live-tag">Live on your profile</span>' : '') + '</p>' +
                     '<dl class="dash-event"><div><dt>Event</dt><dd>' + esc(ev || 'Not given') + '</dd></div>' +
                     (r.service_provided ? '<div><dt>Service</dt><dd>' + esc(r.service_provided) + '</dd></div>' : '') + '</dl>' +
                     '<p class="body">' + esc(r.review_text) + '</p>' +
                     (followed
-                        ? '<p class="dispute-status">You asked to follow up on ' + esc(VC.date(r.vendor_responded_at)) + '. We sent your message to the client, and our team will decide on the review.</p>' +
+                        ? '<p class="dispute-status">You asked to follow up on ' + esc(VC.date(r.vendor_responded_at)) + '. We sent your message to the client. If this was your client, confirm below to add the Verified client badge.</p>' +
                           '<div class="row"><button type="button" class="btn-small js-confirm">Yes, this was our event</button><span class="reply-saved" aria-live="polite"></span></div>'
                         : '<div class="row"><button type="button" class="btn-small js-confirm">Yes, this was our event</button><button type="button" class="btn-small btn-small-line js-follow">Follow up with the client</button><span class="reply-saved" aria-live="polite"></span></div>' +
                           '<form class="follow-form" hidden><label class="field-label" for="follow' + r.id + '">Your message to the client</label>' +
                           '<textarea id="follow' + r.id + '" maxlength="1500" placeholder="We\'re sorry the day didn\'t go as you hoped. We\'d like to talk it through. Or: we can\'t find a booking under this name, could you share your order details?"></textarea>' +
-                          '<p class="form-note">We\'ll email this to the client with your WhatsApp and email. Their contact details stay private. The review is not changed or removed.</p>' +
+                          '<p class="form-note">We\'ll email this to the client with your WhatsApp and email. Their contact details stay private. The review is not changed or removed. If they were never your client, you can dispute the review under our <a href="review-policy.html" target="_blank">review policy</a>.</p>' +
                           '<div class="row"><button type="submit" class="btn-small">Send to the client</button><span class="reply-saved" aria-live="polite"></span></div></form>') +
                 '</div>';
             }).join('');
@@ -1006,7 +1006,7 @@
                 card.querySelector('.js-confirm').addEventListener('click', function () {
                     status.textContent = 'Saving...';
                     api('review-confirm', { method: 'POST', body: JSON.stringify({ reviewId: id, action: 'confirm' }) })
-                        .then(function () { card.innerHTML = '<p class="dispute-status">Thank you. You confirmed this event, and the review is now with our team to publish.</p>'; })
+                        .then(function (d) { card.innerHTML = '<p class="dispute-status">' + (d.live ? 'Thank you. You confirmed this client, and the review now shows the Verified client badge.' : 'Thank you. You confirmed this client. The badge will show once the review is published.') + '</p>'; })
                         .catch(function (err) { status.textContent = err.message; });
                 });
                 var follow = card.querySelector('.js-follow');
@@ -1019,7 +1019,7 @@
                     var st = ff.querySelector('.reply-saved');
                     st.textContent = 'Sending...';
                     api('review-confirm', { method: 'POST', body: JSON.stringify({ reviewId: id, action: 'follow-up', note: ff.querySelector('textarea').value }) })
-                        .then(function () { card.innerHTML = '<p class="dispute-status">Sent. We emailed your message to the client, and our team will decide on the review. You can still confirm the event from here later.</p>'; })
+                        .then(function () { card.innerHTML = '<p class="dispute-status">Sent. We emailed your message to the client. The review stays as it is unless the client changes it. You can still confirm the event from here later.</p>'; })
                         .catch(function (err) { st.textContent = err.message; });
                 });
             });
@@ -1042,12 +1042,20 @@
                     '<form class="reply-form"><label class="field-label" for="reply' + r.id + '">Your public reply</label>' +
                     '<textarea id="reply' + r.id + '" maxlength="1000" placeholder="Thank the client or respond to their feedback">' + esc(r.vendor_reply || '') + '</textarea>' +
                     '<div class="row"><button type="submit" class="btn-small">' + (r.vendor_reply ? 'Update reply' : 'Post reply') + '</button><span class="reply-saved" aria-live="polite"></span></div></form>' +
-                    ((r.disputed_at && !r.dispute_resolved_at)
-                        ? '<p class="dispute-status">Dispute received. We are looking into this review and will email you.</p>'
+                    (r.disputed_at
+                        ? '<p class="dispute-status">' + (r.dispute_resolved_at
+                            ? 'You disputed this review on ' + esc(VC.date(r.disputed_at)) + '. Our decision: the review ' + (r.dispute_outcome === 'removed' ? 'was removed.' : 'stays up.') + ' Each review can be disputed once.'
+                            : 'Dispute received ' + esc(VC.date(r.disputed_at)) + '. We are checking this review against our review policy and will email you.' + (r.dispute_hidden ? ' It is hidden from your profile while we check.' : '')) + '</p>'
+                        : (Date.now() - new Date(r.published_at || r.created_at).getTime() > 365 * 86400000) ? ''
                         : '<details class="dispute-box"><summary>Dispute this review</summary>' +
-                          '<form class="dispute-form"><p class="form-note">Use this if the review breaks our rules. The review stays up while we look into it. To respond to fair feedback, post a reply above instead.</p>' +
-                          '<label class="field-label" for="dispute' + r.id + '">Why should we look at this review?</label>' +
-                          '<textarea id="dispute' + r.id + '" maxlength="1000" placeholder="Explain what is wrong and any details that help"></textarea>' +
+                          '<form class="dispute-form"><p class="dispute-rules">You can dispute a review once, within 12 months of it going live, for one of the reasons below. The review usually stays up while we check, and both you and the client may be asked for proof within 10 days. To respond to fair feedback, even if it\'s negative, post a reply above instead. <a href="review-policy.html" target="_blank">Review policy</a></p>' +
+                          '<label class="field-label" for="dcode' + r.id + '">Reason</label>' +
+                          '<select id="dcode' + r.id + '" class="js-dcode"><option value="">Choose a reason</option>' +
+                          '<option value="not_client">This person was never our client</option>' +
+                          '<option value="not_eligible">The event doesn\'t qualify (only a consultation, tasting or enquiry)</option>' +
+                          '<option value="breaks_policy">It breaks the review policy (abuse, private details, or proven false)</option></select>' +
+                          '<label class="field-label" for="dispute' + r.id + '">What happened?</label>' +
+                          '<textarea id="dispute' + r.id + '" maxlength="1500" placeholder="Give the details that help us check, for example: we have no booking, payment or messages under this name or for this date."></textarea>' +
                           '<div class="row"><button type="submit" class="btn-small">Send dispute</button><span class="reply-saved" aria-live="polite"></span></div></form></details>') +
                 '</div>';
             }).join('');
@@ -1068,8 +1076,10 @@
                     var id = f.closest('.dash-review').dataset.id;
                     var saved = f.querySelector('.reply-saved');
                     saved.textContent = 'Sending...';
-                    api('review-dispute', { method: 'POST', body: JSON.stringify({ reviewId: id, reason: f.querySelector('textarea').value }) })
-                        .then(function () { f.closest('.dispute-box').outerHTML = '<p class="dispute-status">Dispute received. We are looking into this review and will email you.</p>'; })
+                    var code = f.querySelector('.js-dcode').value;
+                    if (!code) { saved.textContent = 'Choose a reason.'; return; }
+                    api('review-dispute', { method: 'POST', body: JSON.stringify({ reviewId: id, reasonCode: code, details: f.querySelector('textarea').value }) })
+                        .then(function () { f.closest('.dispute-box').outerHTML = '<p class="dispute-status">Dispute received. We are checking this review against our review policy and will email you.</p>'; })
                         .catch(function (err) { saved.textContent = err.message; });
                 });
             });

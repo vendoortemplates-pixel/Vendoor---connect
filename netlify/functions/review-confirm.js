@@ -1,9 +1,9 @@
 // Vendor (logged in): respond to a new review of their business.
 //   POST { reviewId, action: 'confirm' }                  "Yes, this was our event"
 //   POST { reviewId, action: 'follow-up', note }          talk to the client first
+// Works on live reviews too: confirming adds the Verified client badge.
 // Vendors can never hide or delete a review. A follow-up sends the vendor's
-// message to the client (the client's contact details stay private) and the
-// owner decides what happens next.
+// message to the client (the client's contact details stay private).
 const { getDb, rowsOf, json, parseBody, currentUser, clean } = require('../lib/common');
 const { notifyOwner, sendClientFollowUp, eventLine } = require('../lib/email');
 
@@ -25,7 +25,7 @@ exports.handler = async (event, context) => {
     const db = getDb();
     const r = rowsOf(await db.sql`
       SELECT r.*, l.vendor_email, l.whatsapp FROM reviews r JOIN listings l ON l.id = r.vendor_id
-      WHERE r.id = ${reviewId} AND l.vendor_id = ${user.sub} AND r.status = 'pending'
+      WHERE r.id = ${reviewId} AND l.vendor_id = ${user.sub} AND r.status IN ('pending', 'approved')
         AND r.verification IN ('awaiting_vendor', 'follow_up')
     `)[0];
     if (!r) return json(403, { error: 'This review has already been handled, or it isn\'t for your business.' });
@@ -39,9 +39,9 @@ exports.handler = async (event, context) => {
         r.vendor_name + ' confirmed that ' + r.reviewer_name + ' was their client.',
         'Event: ' + (eventLine(r) || 'not given'),
         'Rating: ' + r.rating + ' out of 5',
-        'The review is ready for you to approve on the admin page.'
+        r.status === 'approved' ? 'The review is live and now shows the Verified client badge.' : 'The review is still waiting on the admin page because the automatic checks flagged it.'
       ]).catch(() => {});
-      return json(200, { ok: true, verification: 'confirmed' });
+      return json(200, { ok: true, verification: 'confirmed', live: r.status === 'approved' });
     }
 
     await db.sql`
@@ -51,14 +51,14 @@ exports.handler = async (event, context) => {
     await Promise.all([
       sendClientFollowUp(r, r, note).catch(e => console.error('client follow-up email', e)),
       notifyOwner('Vendor follow-up: review of ' + r.vendor_name, [
-        r.vendor_name + ' asked to follow up with ' + r.reviewer_name + ' (' + r.reviewer_email + (r.reviewer_phone ? ', ' + r.reviewer_phone : '') + ') before the review is published.',
+        r.vendor_name + ' asked to follow up with ' + r.reviewer_name + ' (' + r.reviewer_email + (r.reviewer_phone ? ', ' + r.reviewer_phone : '') + ') about their review.',
         'Event: ' + (eventLine(r) || 'not given'),
         'Rating: ' + r.rating + ' out of 5. Review: ' + r.review_text,
         'Vendor\'s message: ' + note,
-        'We have emailed the vendor\'s message to the client. The review is waiting on the admin page for your decision.'
+        'We have emailed the vendor\'s message to the client. ' + (r.status === 'approved' ? 'The review stays live. If the vendor says this was never their client, they can dispute it.' : 'The review is waiting on the admin page.')
       ], r.vendor_email).catch(() => {})
     ]);
-    return json(200, { ok: true, verification: 'follow_up' });
+    return json(200, { ok: true, verification: 'follow_up', live: r.status === 'approved' });
   } catch (err) {
     console.error('review-confirm error:', err);
     return json(500, { error: 'Something went wrong. Please try again.' });
