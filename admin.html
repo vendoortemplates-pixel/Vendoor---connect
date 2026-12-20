@@ -53,6 +53,7 @@
 .mod-card .meta { font-size: 13px; color: var(--text-muted); margin-bottom: 10px; }
 .mod-card .text { font-size: 15px; line-height: 1.6; color: var(--cocoa); white-space: pre-wrap; margin-bottom: 16px; }
 .mod-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.mod-actions select { padding: 8px 10px; font: inherit; font-size: 14px; border: 1px solid #d9cbb9; background: #fff; max-width: 100%; }
 .mod-actions button { padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid var(--cocoa); background: var(--white); color: var(--cocoa); }
 .mod-actions .approve { background: var(--cocoa); color: #fff; }
 .mod-actions .approve:hover { background: var(--cocoa-dark); }
@@ -235,6 +236,7 @@
             <button role="tab" data-view="approved" aria-selected="false">Published</button>
             <button role="tab" data-view="rejected" aria-selected="false">Rejected</button>
             <button role="tab" data-view="disputed" aria-selected="false">Disputes</button>
+            <button role="tab" data-view="held_unlisted" aria-selected="false">Waiting for vendor</button>
             <button role="tab" data-view="orders" aria-selected="false">Orders</button>
             <button role="tab" data-view="listings" aria-selected="false">Vendors &amp; memberships</button>
             <button role="tab" data-view="inquiries" aria-selected="false">Membership enquiries</button>
@@ -318,7 +320,18 @@
         if (view === 'visitors') return api('admin?view=visitors&days=' + visitorDays).then(renderVisitors).catch(function (e) { showError(e.message); });
         if (view === 'messages') return api('admin?view=messages').then(renderMessages).catch(function (e) { showError(e.message); });
         if (view === 'liaison') return api('admin?view=liaison').then(renderLiaison).catch(function (e) { showError(e.message); });
+        if (view === 'held_unlisted') {
+            return Promise.all([api('admin?view=reviews&status=held_unlisted'), api('admin?view=listings')])
+                .then(function (res) { heldListings = (res[1].listings || []).filter(function (l) { return l.status === 'active'; }); renderReviews(res[0]); })
+                .catch(function (e) { showError(e.message); });
+        }
         api('admin?view=reviews&status=' + view).then(renderReviews).catch(function (e) { showError(e.message); });
+    }
+    var heldListings = [];
+    function linkPicker(r) {
+        return '<select class="js-link-listing"><option value="">Link to a listed vendor...</option>' + heldListings.map(function (l) {
+            return '<option value="' + l.id + '">' + esc(l.business_name) + ' (' + esc(VC.CATEGORY_LABELS[l.category] || l.category) + ', ' + esc(l.city || '') + ')</option>';
+        }).join('') + '</select>';
     }
 
     var VERIFY = {
@@ -394,7 +407,7 @@
         var rows = d.reviews || [];
         var top = view === 'pending' ? platformInviteForm() : '';
         if (!rows.length) {
-            $('panel').innerHTML = top + '<p class="admin-empty">' + (view === 'pending' ? 'All caught up. Reviews now go live by themselves once the reviewer confirms their email. Only reviews held by the automatic checks appear here.' : view === 'disputed' ? 'No open disputes. When a vendor disputes a published review, it appears here with their reason. Reviews stay up unless you choose to hide them.' : 'Nothing here yet.') + '</p>';
+            $('panel').innerHTML = top + '<p class="admin-empty">' + (view === 'pending' ? 'All caught up. Reviews now go live by themselves once the reviewer confirms their email. Only reviews held by the automatic checks appear here.' : view === 'held_unlisted' ? 'No reviews waiting. When a client reviews a vendor who isn\'t listed yet, it waits here until the vendor joins.' : view === 'disputed' ? 'No open disputes. When a vendor disputes a published review, it appears here with their reason. Reviews stay up unless you choose to hide them.' : 'Nothing here yet.') + '</p>';
             bindPlatformInvite();
             return;
         }
@@ -409,6 +422,8 @@
                       '<button data-act="proof">' + (r.proof_requested_at ? 'Ask for proof again' : 'Ask both sides for proof (10 days)') + '</button>' +
                       (ok ? '' : '<button data-act="mark-verified">Mark event verified</button>') +
                       '<button class="approve" data-act="keep">Keep review</button><button class="reject" data-act="remove">Remove review</button>'
+                : view === 'held_unlisted'
+                    ? linkPicker(r) + '<button class="approve" data-act="link">Link and publish</button><button class="del" data-act="delete">Delete forever</button>'
                 : view === 'approved'
                     ? (ok ? '' : '<button data-act="mark-verified">Mark event verified</button>') + '<button class="reject" data-act="reject">Unpublish</button>'
                     : '<button data-act="approve">Approve and publish</button><button class="del" data-act="delete">Delete forever</button>';
@@ -418,6 +433,7 @@
                 '<p class="text">' + esc(r.review_text) + '</p>' +
                 (r.info_requested_at ? '<p class="dispute-note"><strong>You asked for more details ' + VC.date(r.info_requested_at) + ':</strong> ' + esc(r.info_note || '') + '<br><small>Their reply goes to your Gmail.</small></p>' : '') +
                 flagsBlock(r) +
+                (view === 'held_unlisted' ? '<p class="dispute-note"><strong>Vendor not listed yet.</strong> Saved ' + VC.date(r.held_at || r.created_at) + '. Contact the client gave: ' + esc(r.unlisted_contact || 'none') + '. Invite them to list for free. When they list under the same name, Instagram or WhatsApp, this goes live by itself. Otherwise pick their listing here.</p>' : '') +
                 (view === 'disputed' ? '<div class="proof-box ask-box" hidden><textarea maxlength="1500" placeholder="Optional: what you need from them. For example: an invoice, receipt, bank transfer or WhatsApp messages showing the booking for this event."></textarea><div class="mod-actions"><button class="approve" data-act="send-proof">Email both sides</button><button data-act="cancel-ask">Cancel</button></div></div>' +
                     '<div class="remove-box ask-box" hidden><textarea maxlength="1000" placeholder="Optional: a short reason for the reviewer, e.g. We could not confirm a booking with this vendor."></textarea><div class="mod-actions"><button class="reject" data-act="send-remove">Remove and email both sides</button><button data-act="cancel-ask">Cancel</button></div></div>' : '') +
                 (view === 'pending' ? '<div class="ask-box" hidden><textarea maxlength="1500" placeholder="What would you like to check? For example: Could you send a photo of your invoice or a payment receipt from this vendor?"></textarea><div class="mod-actions"><button class="approve" data-act="send-ask">Send email to reviewer</button><button data-act="cancel-ask">Cancel</button></div></div>' : '') +
@@ -447,6 +463,11 @@
                     post({ action: 'resolve-dispute', outcome: 'keep' }); return;
                 }
                 if (act === 'dispute-hide' || act === 'dispute-show') { post({ action: act }); return; }
+                if (act === 'link') {
+                    var lid = card.querySelector('.js-link-listing').value;
+                    if (!lid) { showError('Choose the listed vendor this review is about.'); return; }
+                    post({ action: 'link-listing', listingId: lid }); return;
+                }
                 if (act === 'send-ask') {
                     var note = box.querySelector('textarea').value.trim();
                     if (note.length < 5) { showError('Write the question you want to ask the reviewer.'); return; }

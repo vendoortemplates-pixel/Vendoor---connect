@@ -197,10 +197,19 @@
                 <div id="vendorFields">
                     <label class="field-label" for="reviewVendor">Which vendor?</label>
                     <select id="reviewVendor"><option value="">Choose a vendor listed on Vendoor Connect</option></select>
-                    <p class="field-hint" id="noVendorsNote" hidden>No vendors are listed yet. Only vendors listed on Vendoor Connect can be reviewed.</p>
+                    <p class="field-hint" id="noVendorsNote" hidden>Our vendor list is still growing. If your vendor isn't listed, choose "My vendor isn't listed yet" and write your review now.</p>
+                    <div class="unlisted-fields" id="unlistedFields" hidden>
+                        <p class="form-note">Write your review now. We'll invite this vendor to join for free, and your review goes live on their profile as soon as they're listed. We'll email you when it does.</p>
+                        <label class="field-label" for="unlistedName">Vendor's business name</label>
+                        <input type="text" id="unlistedName" maxlength="120" placeholder="e.g. Bisi's Kitchen">
+                        <label class="field-label" for="unlistedCategory">What they do</label>
+                        <select id="unlistedCategory"><option value="">Choose one</option></select>
+                        <label class="field-label" for="unlistedContact">Their Instagram or WhatsApp (helps us reach them)</label>
+                        <input type="text" id="unlistedContact" maxlength="160" placeholder="e.g. @bisiskitchen or 0803 123 4567">
+                    </div>
                     <details class="refer-box" id="refer">
-                        <summary>Can't find your vendor?</summary>
-                        <p>Our vendor list is still growing. Tell us who they are and we'll invite them to join for free. Once they're listed, we'll let you know so you can leave your review.</p>
+                        <summary>Only want to recommend a vendor?</summary>
+                        <p>Tell us who they are and we'll invite them to join for free. Once they're listed, we'll let you know so you can leave a review.</p>
                         <div class="refer-fields">
                             <label class="field-label" for="refBusiness">Vendor's business name</label>
                             <input type="text" id="refBusiness" maxlength="120" placeholder="e.g. Bisi's Kitchen">
@@ -427,12 +436,23 @@
                 listingsById[l.id] = l;
                 opts += '<option value="' + l.id + '">' + esc(l.business_name) + (VC.CATEGORY_LABELS[l.category] ? ' (' + esc(VC.CATEGORY_LABELS[l.category]) + ')' : '') + '</option>';
             });
+            opts += '<option value="__new">My vendor isn\'t listed yet: write my review now</option>';
             $('reviewVendor').innerHTML = opts;
             $('noVendorsNote').hidden = rows.length > 0;
-            if (!rows.length) $('refer').open = true;
             var pre = parseInt(params.get('vendor'), 10);
             if (pre && listingsById[pre] && !invite) lockVendor(listingsById[pre]);
         }).catch(function () {});
+
+        // ----- VENDOR NOT LISTED YET: review is kept until they join -----
+        Object.keys(VC.CATEGORY_LABELS).forEach(function (k) {
+            $('unlistedCategory').insertAdjacentHTML('beforeend', '<option value="' + k + '">' + esc(VC.CATEGORY_LABELS[k]) + '</option>');
+        });
+        function isUnlisted() { return !lockedVendorId && reviewType === 'vendor' && !invite && $('reviewVendor').value === '__new'; }
+        $('reviewVendor').addEventListener('change', function () {
+            $('unlistedFields').hidden = !isUnlisted();
+            if (isUnlisted()) $('unlistedName').focus();
+        });
+        if (location.hash === '#unlisted') { setTimeout(function () { $('reviewVendor').value = '__new'; $('unlistedFields').hidden = false; }, 800); }
 
         function lockVendor(l) {
             lockedVendorId = l.id;
@@ -496,7 +516,11 @@
             var payload = {
                 code: invite ? code : '',
                 reviewType: reviewType,
-                vendorId: platform ? null : (lockedVendorId || $('reviewVendor').value || null),
+                vendorId: platform || isUnlisted() ? null : (lockedVendorId || $('reviewVendor').value || null),
+                unlisted: isUnlisted(),
+                unlistedName: $('unlistedName').value.trim(),
+                unlistedCategory: $('unlistedCategory').value,
+                unlistedContact: $('unlistedContact').value.trim(),
                 rating: ratingEl ? ratingEl.value : '',
                 eventType: platform ? $('reviewUsed').value : $('reviewEventType').value,
                 eventDate: month && year ? month + ' ' + year : '',
@@ -511,7 +535,9 @@
                 subscribe: $('reviewSubscribe').checked
             };
             if (!invite && !platform) {
-                if (!payload.vendorId) return showError('Choose the vendor you are reviewing.');
+                if (payload.unlisted && !payload.unlistedName) return showError('Add the vendor\'s business name.');
+                if (payload.unlisted && !payload.unlistedCategory) return showError('Choose what the vendor does.');
+                if (!payload.vendorId && !payload.unlisted) return showError('Choose the vendor you are reviewing.');
                 if (!payload.eventType) return showError('Choose the type of event.');
                 if (!payload.eventDate) return showError('Choose the month and year of your event.');
                 if (!payload.eventArea) return showError('Tell us where the event was.');
@@ -538,7 +564,8 @@
                     $('successTitle').textContent = 'Almost done: check your email';
                     $('successText').textContent = (d.resent ? 'You started this review earlier, so we\'ve sent the link again. ' : 'We\'ve sent a link to ' + payload.reviewerEmail + '. ') +
                         'Click it to confirm your email and your review goes live straight away, as long as it passes our automatic checks.' +
-                        (d.verification === 'awaiting_vendor' ? ' We\'ll then ask the vendor to confirm your booking, which adds the Verified client badge.' : '') +
+                        (payload.unlisted ? ' Once you confirm, we\'ll save your review and invite ' + payload.unlistedName + ' to join. It goes live on their profile as soon as they\'re listed.'
+                            : d.verification === 'awaiting_vendor' ? ' We\'ll then ask the vendor to confirm your booking, which adds the Verified client badge.' : '') +
                         ' Can\'t see it? Check your spam or promotions folder.';
                 }
                 $('writeAnother').hidden = !!invite;
@@ -555,6 +582,7 @@
         $('writeAnother').addEventListener('click', function () {
             form.reset();
             setReviewType(reviewType);
+            $('unlistedFields').hidden = true;
             $('starCaption').textContent = 'Tap a star';
             okBox.hidden = true;
             form.hidden = false;
@@ -574,6 +602,9 @@
                 if (d.status === 'approved') {
                     $('confirmTitle').textContent = d.already ? 'Your review is already live' : 'Thank you, your review is live';
                     $('confirmText').textContent = 'Your review of ' + d.about + ' is now published.';
+                } else if (d.status === 'held_unlisted') {
+                    $('confirmTitle').textContent = 'Thank you, your review is saved';
+                    $('confirmText').textContent = d.about + ' isn\'t listed on Vendoor Connect yet. We\'re inviting them to join, and your review goes live on their profile as soon as they do. We\'ll email you when it\'s published.';
                 } else if (d.status === 'pending') {
                     $('confirmTitle').textContent = 'Thank you, your email is confirmed';
                     $('confirmText').textContent = 'Our automatic checks asked a member of our team to read your review of ' + d.about + ' before it goes live. We aim to finish within 48 hours and will email you either way.';

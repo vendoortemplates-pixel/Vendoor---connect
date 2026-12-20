@@ -448,11 +448,26 @@
                         <textarea id="fDescription" placeholder="Describe your services: what you offer, the events you do, what makes you stand out. Tailors, say if you sew for men, women or both." maxlength="1500" required></textarea>
 
                         <div class="photo-field-wrap">
-                            <span class="field-label">Business photo (optional)</span>
+                            <span class="field-label">Main photo (shown first on your profile and in the directory)</span>
                             <div class="photo-preview-row">
                                 <input type="file" id="fPhoto" accept="image/jpeg,image/png,image/webp">
                                 <img id="photoPreviewThumb" class="photo-preview-thumb" alt="Preview">
                             </div>
+                        </div>
+
+                        <div class="photo-field-wrap">
+                            <span class="field-label">More photos of your work (up to 7)</span>
+                            <p class="field-hint">Clients look at photos first. Use your own recent work: set-ups, finished looks, food on the table.</p>
+                            <div class="gallery-edit" id="galleryEdit"></div>
+                            <input type="file" id="fGallery" accept="image/jpeg,image/png,image/webp" multiple>
+                        </div>
+
+                        <div class="packages-edit">
+                            <span class="field-label">Packages (optional, up to 3)</span>
+                            <p class="field-hint">Show clients what each price includes. One item per line, for example: "Up to 150 guests", "Two servers", "Small chops and one main".</p>
+                            <div class="package-row" data-pk="0"><div class="form-row"><input class="pk-name" placeholder="Package name, e.g. Silver" maxlength="60"><input class="pk-price" inputmode="numeric" placeholder="Price in ₦"></div><textarea class="pk-includes" maxlength="600" placeholder="What's included (one per line)"></textarea></div>
+                            <div class="package-row" data-pk="1"><div class="form-row"><input class="pk-name" placeholder="Package name, e.g. Gold" maxlength="60"><input class="pk-price" inputmode="numeric" placeholder="Price in ₦"></div><textarea class="pk-includes" maxlength="600" placeholder="What's included (one per line)"></textarea></div>
+                            <div class="package-row" data-pk="2"><div class="form-row"><input class="pk-name" placeholder="Package name, e.g. Platinum" maxlength="60"><input class="pk-price" inputmode="numeric" placeholder="Price in ₦"></div><textarea class="pk-includes" maxlength="600" placeholder="What's included (one per line)"></textarea></div>
                         </div>
 
                         <div class="form-btn-row">
@@ -714,6 +729,9 @@
         $('listingForm').reset();
         editingId = null;
         pendingPhotoDataUrl = null;
+        gallery = [];
+        renderGalleryEdit();
+        document.querySelectorAll('.package-row input, .package-row textarea').forEach(function (x) { x.value = ''; });
         $('photoPreviewThumb').style.display = 'none';
         $('photoPreviewThumb').src = '';
         $('listingFormTitle').textContent = 'Create listing';
@@ -725,6 +743,38 @@
     }
     $('newListingBtn').addEventListener('click', function () { resetListingForm(); openForm(); });
     $('cancelListingBtn').addEventListener('click', function () { $('listingFormOverlay').classList.remove('show'); resetListingForm(); });
+
+    // ----- GALLERY (up to 7 extra photos) -----
+    var gallery = [];
+    function shrink(file, done) {
+        var reader = new FileReader();
+        reader.onload = function (e) {
+            var img = new Image();
+            img.onload = function () {
+                var scale = Math.min(1, 900 / img.width);
+                var c = document.createElement('canvas');
+                c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                done(c.toDataURL('image/jpeg', 0.78));
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+    function renderGalleryEdit() {
+        $('galleryEdit').innerHTML = gallery.map(function (g, i) {
+            return '<div class="gallery-thumb"><img src="' + (g.data || g.url) + '" alt="Photo ' + (i + 1) + '"><button type="button" data-i="' + i + '" aria-label="Remove photo">&times;</button></div>';
+        }).join('');
+        $('galleryEdit').querySelectorAll('button').forEach(function (b) {
+            b.addEventListener('click', function () { gallery.splice(+b.dataset.i, 1); renderGalleryEdit(); });
+        });
+        $('fGallery').disabled = gallery.length >= 7;
+    }
+    $('fGallery').addEventListener('change', function () {
+        var files = Array.prototype.slice.call($('fGallery').files, 0, 7 - gallery.length);
+        files.forEach(function (f) { shrink(f, function (data) { if (gallery.length < 7) { gallery.push({ data: data }); renderGalleryEdit(); } }); });
+        $('fGallery').value = '';
+    });
 
     $('fPhoto').addEventListener('change', function () {
         var file = $('fPhoto').files[0];
@@ -760,7 +810,11 @@
             whatsapp: $('fWhatsapp').value.trim(),
             instagram: $('fInstagram').value.trim(),
             description: $('fDescription').value.trim(),
-            photoDataUrl: pendingPhotoDataUrl
+            photoDataUrl: pendingPhotoDataUrl,
+            gallery: gallery.map(function (g) { return g.id ? { keep: g.id } : { data: g.data }; }),
+            packages: Array.prototype.map.call(document.querySelectorAll('.package-row'), function (row) {
+                return { name: row.querySelector('.pk-name').value.trim(), price: row.querySelector('.pk-price').value, includes: row.querySelector('.pk-includes').value.trim() };
+            })
         };
         if (editingId) payload.id = editingId;
         var btn = $('saveListingBtn');
@@ -892,6 +946,7 @@
             var stats = '<div class="dash-stats" title="Last 30 days">' +
                 '<span><strong>' + Number(l.views_30d || 0) + '</strong>profile views</span>' +
                 '<span><strong>' + Number(l.whatsapp_30d || 0) + '</strong>WhatsApp clicks</span>' +
+                '<span><strong>' + Number(l.enquiry_30d || 0) + '</strong>Enquiries</span>' +
                 '<span><strong>' + Number(l.instagram_30d || 0) + '</strong>Instagram clicks</span>' +
                 '<span><strong>' + Number(l.website_30d || 0) + '</strong>website clicks</span>' +
                 '</div><p class="dash-stats-note">Last 30 days</p>';
@@ -941,6 +996,14 @@
                 $('fInstagram').value = l.instagram || '';
                 $('fDescription').value = l.description;
                 if (l.photo_data_url) { $('photoPreviewThumb').src = l.photo_data_url; $('photoPreviewThumb').style.display = 'block'; }
+                gallery = (l.gallery || []).map(function (g) { return { id: g.id, url: g.url }; });
+                renderGalleryEdit();
+                document.querySelectorAll('.package-row').forEach(function (row, i) {
+                    var pk = (l.packages || [])[i] || {};
+                    row.querySelector('.pk-name').value = pk.name || '';
+                    row.querySelector('.pk-price').value = pk.price ? Number(pk.price) : '';
+                    row.querySelector('.pk-includes').value = pk.includes || '';
+                });
                 $('listingFormTitle').textContent = 'Edit listing';
                 openForm();
             });

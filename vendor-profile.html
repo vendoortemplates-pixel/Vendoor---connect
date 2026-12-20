@@ -234,40 +234,117 @@
 
         VC.getJSON('/.netlify/functions/get-listing-public?id=' + id).then(function (d) {
             var l = d.listing;
+            var cat = VC.CATEGORY_LABELS[l.category] || l.category;
             document.title = l.business_name + ' | Vendoor Connect';
             track('view');
-            var photo = l.photo_url
-                ? '<img src="' + l.photo_url + '" alt="' + esc(l.business_name) + '">'
-                : '<div class="profile-photo-placeholder"><span>' + esc(l.business_name.charAt(0)) + '</span></div>';
+
+            // ----- photos: main photo first, then the gallery -----
+            var photos = (l.photo_url ? [l.photo_url] : []).concat(l.gallery || []);
+            var gallery;
+            if (!photos.length) {
+                gallery = '<div class="vp-gallery vp-gallery-empty"><span>' + esc(l.business_name.charAt(0)) + '</span></div>';
+            } else {
+                var tiles = photos.slice(0, 5).map(function (u, i) {
+                    return '<button type="button" class="vp-tile' + (i === 0 ? ' vp-tile-main' : '') + '" data-photo="' + i + '"><img src="' + u + '" alt="' + esc(l.business_name) + ' photo ' + (i + 1) + '"' + (i ? ' loading="lazy"' : '') + '></button>';
+                }).join('');
+                gallery = '<div class="vp-gallery vp-count-' + Math.min(photos.length, 5) + '">' + tiles +
+                    (photos.length > 1 ? '<button type="button" class="vp-see-all" data-photo="0">See all ' + photos.length + ' photos</button>' : '') + '</div>';
+            }
+
+            // ----- packages -----
+            var packages = (l.packages || []).map(function (p, i) {
+                var items = String(p.includes || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+                return '<div class="vp-package">' +
+                    '<h3>' + esc(p.name) + '</h3>' +
+                    '<p class="vp-package-price">' + VC.naira(p.price) + '</p>' +
+                    (items.length ? '<ul>' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+                '</div>';
+            }).join('');
+
+            // ----- contact card -----
+            var links = [];
+            if (l.instagram) links.push('<a data-track="instagram" target="_blank" rel="noopener" href="https://instagram.com/' + encodeURIComponent(l.instagram) + '">@' + esc(l.instagram) + ' on Instagram</a>');
+            if (l.portfolio) links.push('<a data-track="website" target="_blank" rel="noopener" href="' + esc(l.portfolio) + '">View portfolio</a>');
+            var contact = l.is_live === false
+                ? '<div class="vp-card"><p class="profile-paused">This vendor isn&rsquo;t taking enquiries through Vendoor Connect right now. Their reviews are still on this page.</p><a class="btn btn-outline btn-block" href="find-vendors.html?category=' + encodeURIComponent(l.category) + '">See other ' + esc(cat.toLowerCase()) + '</a></div>'
+                : '<div class="vp-card" id="enquire">' +
+                    '<p class="vp-card-price"><small>Starting at</small>' + VC.naira(l.price) + '</p>' +
+                    (l.whatsapp ? '<a class="btn btn-block" data-track="whatsapp" target="_blank" rel="noopener" href="' + VC.whatsappLink(l.whatsapp, 'Hello ' + l.business_name + ', I found you on Vendoor Connect and would like to ask about your services.') + '">Message on WhatsApp</a><p class="vp-or">or send a message</p>' : '<h2 class="vp-card-title">Reach out to ' + esc(l.business_name) + '</h2>') +
+                    '<form class="vp-form" id="enquiryForm" novalidate>' +
+                        '<div class="vp-row"><input id="eqName" placeholder="Your name" maxlength="100" autocomplete="name"><input id="eqEmail" type="email" placeholder="Email" maxlength="160" autocomplete="email"></div>' +
+                        '<input id="eqPhone" type="tel" placeholder="Phone or WhatsApp (optional)" maxlength="40" autocomplete="tel">' +
+                        '<div class="vp-row"><select id="eqType"><option value="">Type of event</option><option>Traditional wedding</option><option>White wedding</option><option>Introduction / engagement</option><option>Birthday</option><option>Burial / remembrance</option><option>Naming ceremony</option><option>Corporate event</option><option>Other</option></select>' +
+                        '<input id="eqGuests" inputmode="numeric" placeholder="Guests" maxlength="20"></div>' +
+                        '<input id="eqDate" placeholder="Event date, e.g. 14 March 2027" maxlength="40">' +
+                        '<textarea id="eqMessage" maxlength="2000" placeholder="What do you need? Share your plans, location and any questions."></textarea>' +
+                        '<div class="form-hidden" aria-hidden="true"><input id="eqWebsite" tabindex="-1" autocomplete="off"></div>' +
+                        '<button type="submit" class="btn btn-block' + (l.whatsapp ? ' btn-outline' : '') + '" id="eqSend">Send message</button>' +
+                        '<p class="vp-form-note" id="eqStatus" role="status">Your details go only to ' + esc(l.business_name) + ', who replies to you directly.</p>' +
+                    '</form>' +
+                    (links.length ? '<p class="vp-links">' + links.join('<span aria-hidden="true">&middot;</span>') + '</p>' : '') +
+                  '</div>';
+
+            var verified = l.verified_count ? '<span class="vp-verified">' + l.verified_count + ' verified</span>' : '';
             var rating = l.review_count
-                ? '<a href="#reviews" class="profile-rating">' + VC.stars(l.avg_rating, 'lg') + '<span>' + l.avg_rating.toFixed(1) + ' from ' + l.review_count + (l.review_count === 1 ? ' review' : ' reviews') + '</span></a>'
+                ? '<a href="#reviews" class="profile-rating">' + VC.stars(l.avg_rating, 'lg') + '<span><strong>' + l.avg_rating.toFixed(1) + '</strong> from ' + l.review_count + (l.review_count === 1 ? ' review' : ' reviews') + '</span>' + verified + '</a>'
                 : '<p class="profile-rating-none">No reviews yet</p>';
-            var actions = '';
-            if (l.whatsapp) actions += '<a class="btn" data-track="whatsapp" target="_blank" rel="noopener" href="' + VC.whatsappLink(l.whatsapp, 'Hello ' + l.business_name + ', I found you on Vendoor Connect and would like to ask about your services.') + '">Message on WhatsApp</a>';
-            if (l.instagram) actions += '<a class="profile-portfolio-link" data-track="instagram" target="_blank" rel="noopener" href="https://instagram.com/' + encodeURIComponent(l.instagram) + '">@' + esc(l.instagram) + ' on Instagram</a>';
-            if (l.portfolio) actions += '<a class="profile-portfolio-link" data-track="website" target="_blank" rel="noopener" href="' + esc(l.portfolio) + '">View portfolio</a>';
-            if (l.is_live === false) actions = '<p class="profile-paused">This vendor isn&rsquo;t taking enquiries through Vendoor Connect right now. Their reviews are still below.</p><a class="btn btn-outline" href="find-vendors.html?category=' + encodeURIComponent(l.category) + '">See other ' + esc((VC.CATEGORY_LABELS[l.category] || 'vendors').toLowerCase()) + '</a>';
 
             content.innerHTML =
-                '<nav class="crumbs"><a href="find-vendors.html">Find vendors</a><span class="sep">/</span><span>' + esc(VC.CATEGORY_LABELS[l.category] || l.category) + '</span></nav>' +
-                '<section class="profile-hero">' +
-                    '<div class="profile-photo">' + photo + '</div>' +
-                    '<div class="profile-info">' +
-                        '<span class="profile-category">' + esc(VC.CATEGORY_LABELS[l.category] || l.category) + '</span>' +
-                        (l.is_founding && l.is_live !== false ? ' <span class="badge-founding" title="One of the first businesses to support Vendoor Connect">Founding Vendor</span>' : '') +
-                        '<h1>' + esc(l.business_name) + '</h1>' +
-                        '<p class="profile-city">' + esc(l.city) + '</p>' +
-                        rating +
-                        '<p class="profile-description">' + esc(l.description) + '</p>' +
-                        '<p class="profile-price"><small>Starting at</small> ' + VC.naira(l.price) + '</p>' +
-                        '<div class="profile-actions">' + actions + '</div>' +
+                '<div class="vp-wrap">' +
+                '<nav class="crumbs"><a href="find-vendors.html">Find vendors</a><span class="sep">/</span><a href="find-vendors.html?category=' + encodeURIComponent(l.category) + '">' + esc(cat) + '</a></nav>' +
+                gallery +
+                '<div class="vp-layout">' +
+                    '<div class="vp-main">' +
+                        '<div class="vp-head">' +
+                            '<span class="profile-category">' + esc(cat) + '</span>' +
+                            (l.is_founding && l.is_live !== false ? ' <span class="badge-founding" title="One of the first businesses to support Vendoor Connect">Founding Vendor</span>' : '') +
+                            '<h1>' + esc(l.business_name) + '</h1>' +
+                            '<p class="profile-city">' + esc(l.city) + '</p>' +
+                            rating +
+                        '</div>' +
+                        '<section class="vp-section"><h2>About</h2><p class="profile-description">' + esc(l.description) + '</p></section>' +
+                        (packages ? '<section class="vp-section"><h2>Packages and prices</h2><div class="vp-packages">' + packages + '</div><p class="vp-note">Prices are what the vendor has listed. Confirm the final quote with them before you pay.</p></section>' : '') +
+                        '<section class="vp-section profile-reviews" id="reviews">' +
+                            '<div class="profile-reviews-head"><h2>Client reviews</h2>' +
+                            '<a class="btn btn-outline" href="reviews.html?vendor=' + l.id + '#write">Review ' + esc(l.business_name) + '</a></div>' +
+                            '<div id="reviewSummary"></div>' +
+                            '<div id="reviewsList"><p class="no-reviews-note">Loading reviews...</p></div>' +
+                        '</section>' +
                     '</div>' +
-                '</section>' +
-                '<section class="profile-reviews" id="reviews">' +
-                    '<div class="profile-reviews-head"><h2>Client reviews</h2>' +
-                    '<a class="btn" href="reviews.html?vendor=' + l.id + '#write">Review ' + esc(l.business_name) + '</a></div>' +
-                    '<div id="reviewsList"><p class="no-reviews-note">Loading reviews...</p></div>' +
-                '</section>';
+                    '<aside class="vp-side">' + contact + '</aside>' +
+                '</div>' +
+                '</div>' +
+                (l.is_live !== false ? '<div class="vp-mobilebar"><span><small>Starting at</small>' + VC.naira(l.price) + '</span><a class="btn" href="#enquire">Contact ' + esc(l.business_name) + '</a></div>' : '') +
+                '<div class="vp-lightbox" id="lightbox" hidden><button type="button" class="vp-lb-close" aria-label="Close">&times;</button><button type="button" class="vp-lb-prev" aria-label="Previous photo">&#8249;</button><img alt=""><button type="button" class="vp-lb-next" aria-label="Next photo">&#8250;</button><p class="vp-lb-count"></p></div>';
+
+            // ----- lightbox -----
+            var lb = document.getElementById('lightbox'), lbi = lb.querySelector('img'), at = 0;
+            function show(i) { at = (i + photos.length) % photos.length; lbi.src = photos[at]; lb.querySelector('.vp-lb-count').textContent = (at + 1) + ' of ' + photos.length; }
+            content.querySelectorAll('[data-photo]').forEach(function (b) { b.addEventListener('click', function () { show(+b.dataset.photo); lb.hidden = false; }); });
+            lb.querySelector('.vp-lb-close').addEventListener('click', function () { lb.hidden = true; });
+            lb.querySelector('.vp-lb-prev').addEventListener('click', function () { show(at - 1); });
+            lb.querySelector('.vp-lb-next').addEventListener('click', function () { show(at + 1); });
+            lb.addEventListener('click', function (e) { if (e.target === lb) lb.hidden = true; });
+            document.addEventListener('keydown', function (e) {
+                if (lb.hidden) return;
+                if (e.key === 'Escape') lb.hidden = true; else if (e.key === 'ArrowLeft') show(at - 1); else if (e.key === 'ArrowRight') show(at + 1);
+            });
+
+            // ----- enquiry form -----
+            var ef = document.getElementById('enquiryForm');
+            if (ef) ef.addEventListener('submit', function (e) {
+                e.preventDefault();
+                var st = document.getElementById('eqStatus'), btn = document.getElementById('eqSend');
+                function v(x) { return document.getElementById(x).value.trim(); }
+                var body = { listingId: l.id, name: v('eqName'), email: v('eqEmail'), phone: v('eqPhone'), eventType: v('eqType'), guests: v('eqGuests'), eventDate: v('eqDate'), message: v('eqMessage'), website: v('eqWebsite') };
+                if (!body.name || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(body.email)) { st.textContent = 'Add your name and a valid email so they can reply.'; st.className = 'vp-form-note is-error'; return; }
+                if (body.message.length < 10) { st.textContent = 'Tell them a little about what you need.'; st.className = 'vp-form-note is-error'; return; }
+                btn.disabled = true; btn.textContent = 'Sending...';
+                VC.getJSON('/.netlify/functions/vendor-enquiry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+                    .then(function () { ef.innerHTML = '<div class="vp-sent"><h3>Message sent</h3><p>' + esc(l.business_name) + ' will reply to you at ' + esc(body.email) + '. We\'ve emailed you a copy.</p></div>'; })
+                    .catch(function (err) { st.textContent = err.message; st.className = 'vp-form-note is-error'; btn.disabled = false; btn.textContent = 'Send message'; });
+            });
+
             return VC.getJSON('/.netlify/functions/get-reviews?vendor_id=' + id).then(function (rd) {
                 var reviews = rd.reviews || [];
                 var listEl = document.getElementById('reviewsList');
@@ -275,6 +352,19 @@
                     listEl.innerHTML = '<p class="no-reviews-note">No reviews yet. Worked with ' + esc(l.business_name) + '? Be the first to share how it went.</p>';
                     return;
                 }
+                // ----- summary: star breakdown and verified count -----
+                var counts = [0, 0, 0, 0, 0, 0], ver = 0;
+                reviews.forEach(function (r) { counts[Math.round(r.rating)]++; if (r.verified) ver++; });
+                var avg = reviews.reduce(function (a, r) { return a + Number(r.rating); }, 0) / reviews.length;
+                document.getElementById('reviewSummary').innerHTML = '<div class="vp-summary">' +
+                    '<div class="vp-summary-score"><strong>' + avg.toFixed(1) + '</strong>' + VC.stars(avg) + '<span>' + reviews.length + (reviews.length === 1 ? ' review' : ' reviews') + '</span>' +
+                    (ver ? '<span class="vp-verified">' + ver + ' from verified clients</span>' : '') + '</div>' +
+                    '<div class="vp-bars">' + [5, 4, 3, 2, 1].map(function (n) {
+                        var pct = Math.round(counts[n] / reviews.length * 100);
+                        return '<div class="vp-bar"><span>' + n + ' star</span><i><b style="width:' + pct + '%"></b></i><span>' + pct + '%</span></div>';
+                    }).join('') + '</div>' +
+                    '<p class="vp-summary-note">Every review is tied to a real event. Negative reviews are published just like positive ones. <a href="review-policy.html">How reviews work</a></p>' +
+                '</div>';
                 listEl.innerHTML = reviews.map(function (r) {
                     var meta = [r.event_type, r.event_date || VC.date(r.created_at), r.event_area].filter(Boolean).map(esc).join(', ');
                     return '<article class="review-item">' + VC.stars(r.rating) +

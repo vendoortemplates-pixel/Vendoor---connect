@@ -323,6 +323,11 @@ async function sendReviewFlowEmail(stage, r, note) {
       `<p style="${RP}">${hi}thank you for reviewing <strong>${about}</strong>. Please confirm this is your email address and your review will go live.</p>${quoteBox(r)}` +
       `<p style="${RP}">If you didn't write this review, you can ignore this email and nothing will be published.</p>`,
       { text: 'Confirm and publish my review', url: SITE + '/reviews.html?confirm=' + encodeURIComponent(r.email_token) + '#write' });
+  } else if (stage === 'held') {
+    subject = 'Your review of ' + reviewAbout(r) + ' is saved';
+    html = reviewShell('Your review is saved',
+      `<p style="${RP}">${hi}your email is confirmed. <strong>${about}</strong> isn't listed on Vendoor Connect yet, so we're keeping your review safe and inviting them to join for free.</p>${quoteBox(r)}` +
+      `<p style="${RP}">As soon as they list, your review goes live on their profile and we'll email you. You don't need to do anything else. If you have their Instagram or WhatsApp and didn't add it, just reply to this email with it. It helps us reach them faster.</p>`);
   } else if (stage === 'checking') {
     subject = 'Your review of ' + reviewAbout(r) + ' is being checked';
     html = reviewShell('Thank you, we\'re taking a quick look',
@@ -382,7 +387,40 @@ async function sendVendorDisputeEmail(vendorEmail, r, stage, note) {
   return sendResend({ to: [vendorEmail], subject, html });
 }
 
-const FLOW_STAGES = ['confirm', 'checking', 'disputed', 'proof', 'kept', 'removed'];
+// Weekly: live reviews this vendor hasn't confirmed yet.
+async function sendVendorReminder(vendorEmail, businessName, reviews) {
+  if (!vendorEmail || !reviews.length) return { ok: false };
+  const n = reviews.length;
+  const list = reviews.slice(0, 5).map(r => `<p style="margin:0;padding:10px 0;border-bottom:1px solid #ECE3D8;font-size:14.5px;line-height:1.6;color:#5B4636"><strong>${esc(String(r.reviewer_name || '').split(' ')[0])}</strong>, ${'&#9733;'.repeat(Math.max(1, Math.min(5, Number(r.rating) || 0)))}<br><span style="color:#8A7C6F">${esc(eventLine(r) || 'Event details in your dashboard')}</span></p>`).join('');
+  return sendResend({ to: [vendorEmail], subject: n === 1 ? 'A client review is waiting for you to confirm' : n + ' client reviews are waiting for you to confirm',
+    html: reviewShell(n === 1 ? 'One review to confirm' : n + ' reviews to confirm',
+      `<p style="${RP}">These reviews of <strong>${esc(businessName)}</strong> are live, but they don't show the <strong>Verified client</strong> badge yet. If these were your clients, one tap in your dashboard adds the badge. Verified reviews build more trust with new clients.</p>${list}` +
+      (n > 5 ? `<p style="${RP}">And ${n - 5} more in your dashboard.</p>` : '') +
+      `<p style="${RP};margin-top:16px">Don't recognise a booking? Follow up with the client, or dispute it under our <a href="${POLICY_URL}" style="color:#8A6A3B">review policy</a>.</p>`,
+      { text: 'Confirm my clients', url: SITE + '/vendor-portal.html?tab=reviews' }) });
+}
+
+// An enquiry from a vendor's profile: to the vendor (Reply goes to the client),
+// then a copy to the client.
+async function sendVendorEnquiry(l, e) {
+  const rows = [['Name', e.name], ['Email', e.email], ['Phone or WhatsApp', e.phone], ['Event', e.eventType], ['Date', e.eventDate], ['Guests', e.guests]]
+    .filter(x => x[1]).map(x => `<tr><td style="padding:7px 0;border-bottom:1px solid #ECE3D8;color:#8A7C6F;width:150px">${x[0]}</td><td style="padding:7px 0;border-bottom:1px solid #ECE3D8">${esc(x[1])}</td></tr>`).join('');
+  const box = `<table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 18px;font-size:14.5px;color:#5B4636">${rows}</table>` +
+    `<div style="background:#FBF7F1;padding:14px 18px;margin:0 0 18px;font-size:15px;line-height:1.7;color:#5B4636">${esc(e.message).replace(/\n/g, '<br>')}</div>`;
+  const first = esc(String(e.name).split(' ')[0]);
+  const toVendor = await sendResend({ to: [l.vendor_email], reply_to: e.email, subject: 'New enquiry from ' + e.name + ' on Vendoor Connect',
+    html: reviewShell('You have a new enquiry',
+      `<p style="${RP}"><strong>${first}</strong> found <strong>${esc(l.business_name)}</strong> on Vendoor Connect and would like to hear from you.</p>${box}` +
+      `<p style="${RP}"><strong>Just reply to this email</strong> to answer ${first} directly. Clients who hear back quickly are far more likely to book.</p>`, null) });
+  await sendResend({ to: [e.email], subject: 'Your message to ' + l.business_name,
+    html: reviewShell('Your message is on its way',
+      `<p style="${RP}">Hi ${first}, we've sent your message to <strong>${esc(l.business_name)}</strong>. They'll reply to you at this email address${e.phone ? ' or on ' + esc(e.phone) : ''}.</p>${box}` +
+      `<p style="${RP}">After your event, we'd love to hear how it went. Your review helps the next client choose with confidence.</p>`,
+      { text: 'See their profile', url: SITE + '/vendor-profile.html?id=' + l.id }) }).catch(() => {});
+  return toVendor;
+}
+
+const FLOW_STAGES = ['held', 'confirm', 'checking', 'disputed', 'proof', 'kept', 'removed'];
 async function sendReviewerEmail(stage, r, note) {
   if (!r || !r.reviewer_email) return { ok: false };
   if (FLOW_STAGES.indexOf(stage) !== -1) return sendReviewFlowEmail(stage, r, note);
@@ -475,4 +513,4 @@ async function sendVendorNewReviewEmail(vendorEmail, r) {
       { text: 'Reply from my dashboard', url: SITE + '/vendor-portal.html' }) });
 }
 
-module.exports = { sendVendorDisputeEmail, eventLine, sendVendorConfirmRequest, sendReviewInvite, sendClientFollowUp, sendReviewerEmail, sendVendorNewReviewEmail, sendVendorWelcome, buildWelcomeEmail, sendOrderEmail, buildEmail, notifyOwner, sendPackageEmail, buildPackageEmail };
+module.exports = { sendVendorEnquiry, sendVendorReminder, sendVendorDisputeEmail, eventLine, sendVendorConfirmRequest, sendReviewInvite, sendClientFollowUp, sendReviewerEmail, sendVendorNewReviewEmail, sendVendorWelcome, buildWelcomeEmail, sendOrderEmail, buildEmail, notifyOwner, sendPackageEmail, buildPackageEmail };

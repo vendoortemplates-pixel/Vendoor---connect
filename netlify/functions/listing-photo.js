@@ -5,12 +5,17 @@
 const { getDb, rowsOf } = require('../lib/common');
 
 exports.handler = async (event) => {
-  const id = parseInt((event.queryStringParameters || {}).id, 10);
-  if (!id) return { statusCode: 400, body: 'Missing id' };
+  const q = event.queryStringParameters || {};
+  const id = parseInt(q.id, 10);
+  const photo = parseInt(q.photo, 10);
+  if (!id && !photo) return { statusCode: 400, body: 'Missing id' };
   try {
-    const row = rowsOf(await getDb().sql`
-      SELECT photo_data_url FROM listings WHERE id = ${id} AND COALESCE(status, 'active') = 'active'
-    `)[0];
+    const row = rowsOf(photo
+      ? await getDb().sql`
+          SELECT p.data_url AS photo_data_url FROM listing_photos p JOIN listings l ON l.id = p.listing_id
+          WHERE p.id = ${photo} AND COALESCE(l.status, 'active') = 'active'`
+      : await getDb().sql`
+          SELECT photo_data_url FROM listings WHERE id = ${id} AND COALESCE(status, 'active') = 'active'`)[0];
     const m = row && row.photo_data_url && /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(row.photo_data_url);
     if (!m) return { statusCode: 404, headers: { 'Cache-Control': 'no-store' }, body: 'Not found' };
     return {

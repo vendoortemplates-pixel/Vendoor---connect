@@ -12,13 +12,16 @@
 //   event, so the review arrives already verified. If the reviewer uses the
 //   same email the link was sent to, there's no email step.
 //
+//   Vendors not listed yet (unlisted: true): the review is kept after the email
+//   confirm and published automatically when the vendor joins (review-publish.js).
+//
 //   Reviews of Vendoor Connect: only from people we've served. The email must
 //   match an order, a liaison request or a custom planner request, or the
 //   reviewer gives their order reference, or uses a review link we sent.
 //
 // Spam protection: hidden honeypot field, length limits, max 5 reviews per
 // visitor per day, and one review per email per vendor.
-const { getDb, rowsOf, json, parseBody, clean, ipHash, normalizePhone, newToken } = require('../lib/common');
+const { getDb, rowsOf, json, parseBody, clean, ipHash, normalizePhone, newToken, CATEGORIES } = require('../lib/common');
 const { sendReviewerEmail } = require('../lib/email');
 const { reviewFlags } = require('../lib/review-checks');
 const { finishConfirmedReview } = require('../lib/review-publish');
@@ -102,8 +105,23 @@ exports.handler = async (event) => {
         return json(403, { error: 'We couldn\'t find an order, booking or request with this email. Use the email you used with us, add your order reference (it starts with VC-), or use the review link we sent you.', needsReference: true });
       }
       verification = 'client_match';
+    } else if (data.unlisted === true) {
+      // 3. A vendor who isn't listed yet: kept until they join.
+      vendorName = clean(data.unlistedName, 120);
+      vendorCategory = CATEGORIES.indexOf(data.unlistedCategory) !== -1 ? data.unlistedCategory : 'other';
+      if (vendorName.length < 2) return json(400, { error: 'Please add the vendor\'s business name.' });
+      if (rowsOf(await db.sql`SELECT id FROM listings WHERE LOWER(TRIM(business_name)) = LOWER(${vendorName}) AND COALESCE(status, 'active') = 'active'`).length) {
+        return json(400, { error: 'This vendor is already listed. Please choose them from the list instead.' });
+      }
+      if (!eventType || !eventDate || !eventArea || !service) {
+        return json(400, { error: 'Please add your event details: the type of event, when it was, where it was, and what the vendor provided.' });
+      }
+      if (!reviewerPhone) {
+        return json(400, { error: 'Please add a WhatsApp or phone number. It stays private and is only used to confirm your event.' });
+      }
+      verification = 'awaiting_vendor';
     } else {
-      // 3. A review of a listed vendor, with the event details.
+      // 4. A review of a listed vendor, with the event details.
       const vendorIdIn = parseInt(data.vendorId, 10) || null;
       if (!vendorIdIn) return json(400, { error: 'Please choose the vendor you are reviewing. Only vendors listed on Vendoor Connect can be reviewed.' });
       const l = rowsOf(await db.sql`SELECT id, business_name, category, vendor_email FROM listings WHERE id = ${vendorIdIn} AND COALESCE(status, 'active') = 'active'`)[0];
@@ -138,12 +156,13 @@ exports.handler = async (event) => {
     const saved = rowsOf(await db.sql`
       INSERT INTO reviews (vendor_name, vendor_category, vendor_id, reviewer_name, reviewer_email, reviewer_phone,
                            rating, review_text, event_type, event_date, event_area, service_provided, order_reference,
-                           verification, invite_id, verified_at, ip_hash, status, review_type, email_token)
+                           verification, invite_id, verified_at, ip_hash, status, review_type, email_token, unlisted_contact)
       VALUES (${vendorName}, ${vendorCategory}, ${vendorId}, ${reviewerName}, ${reviewerEmail}, ${reviewerPhone || null},
               ${rating}, ${reviewText}, ${eventType}, ${eventDate}, ${eventArea}, ${service}, ${orderRef},
               ${verification}, ${invite ? invite.id : null},
               CASE WHEN ${verification} = 'awaiting_vendor' THEN NULL ELSE NOW() END,
-              ${ip}, 'awaiting_email', ${isPlatform ? 'platform' : 'vendor'}, ${token})
+              ${ip}, 'awaiting_email', ${isPlatform ? 'platform' : 'vendor'}, ${token},
+              ${data.unlisted === true ? (clean(data.unlistedContact, 160) || null) : null})
       RETURNING *
     `)[0];
     const flags = await reviewFlags(db, rowsOf, saved, vendorEmail).catch(() => []);

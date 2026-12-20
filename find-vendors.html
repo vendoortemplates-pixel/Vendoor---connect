@@ -145,6 +145,18 @@
             <option value="rating">Highest rated</option>
         </select>
     </section>
+    <div class="directory-extra">
+        <label class="sr-only" for="directoryPrice">Starting price</label>
+        <select id="directoryPrice">
+            <option value="">Any starting price</option>
+            <option value="100000">Up to ₦100,000</option>
+            <option value="250000">Up to ₦250,000</option>
+            <option value="500000">Up to ₦500,000</option>
+            <option value="1000000">Up to ₦1,000,000</option>
+            <option value="2500000">Up to ₦2,500,000</option>
+        </select>
+        <label class="vc-check"><input type="checkbox" id="directoryVerified"> Only vendors with verified client reviews</label>
+    </div>
 
     <section class="filters" id="directoryFilters">
         <button class="filter-btn active" data-category="">All</button>
@@ -348,7 +360,7 @@
                     ? '<img class="listing-photo" src="' + l.photo_url + '" alt="' + escapeHtml(l.business_name) + '" loading="lazy">'
                     : '<div class="listing-photo-placeholder"><span>' + escapeHtml(l.business_name.charAt(0)) + '</span></div>';
                 var rating = l.review_count
-                    ? '<p class="listing-rating">' + VC.stars(l.avg_rating) + ' <span>' + Number(l.avg_rating).toFixed(1) + ' (' + l.review_count + ')</span></p>'
+                    ? '<p class="listing-rating">' + VC.stars(l.avg_rating) + ' <span>' + Number(l.avg_rating).toFixed(1) + ' (' + l.review_count + ')</span>' + (l.verified_count ? '<span class="listing-verified">&middot; ' + l.verified_count + ' verified</span>' : '') + '</p>'
                     : '<p class="listing-rating listing-rating-none">No reviews yet</p>';
                 var flags = '';
                 if (sponsored) flags += '<span class="badge-sponsored">Sponsored</span>';
@@ -390,6 +402,8 @@
             var q = searchInput.value.trim();
             if (q) qp.push('q=' + encodeURIComponent(q));
             qp.push('sort=' + document.getElementById('directorySort').value);
+            if (document.getElementById('directoryPrice').value) qp.push('max_price=' + document.getElementById('directoryPrice').value);
+            if (document.getElementById('directoryVerified').checked) qp.push('verified=1');
             var url = '/.netlify/functions/list-listings' + (qp.length ? '?' + qp.join('&') : '');
 
             fetch(url)
@@ -417,6 +431,8 @@
         });
 
         document.getElementById('directorySort').addEventListener('change', loadDirectory);
+        document.getElementById('directoryPrice').addEventListener('change', loadDirectory);
+        document.getElementById('directoryVerified').addEventListener('change', loadDirectory);
 
         searchInput.addEventListener('input', function () {
             clearTimeout(searchTimer);

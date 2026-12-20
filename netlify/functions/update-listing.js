@@ -1,6 +1,7 @@
 // Vendor (logged in): update one of their own listings.
 const { getDb, rowsOf, json, parseBody, currentUser } = require('../lib/common');
 const readListing = require('../lib/listing-input');
+const { readPackages, readGallery, saveGallery } = require('../lib/listing-extras');
 
 exports.handler = async (event, context) => {
   if (event.httpMethod !== 'POST' && event.httpMethod !== 'PUT') return json(405, { error: 'Method Not Allowed' });
@@ -13,6 +14,10 @@ exports.handler = async (event, context) => {
   const r = readListing(data);
   if (r.error) return json(400, { error: r.error });
   const v = r.value;
+  const pk = readPackages(data.packages);
+  if (pk.error) return json(400, { error: pk.error });
+  const gal = readGallery(data.gallery);
+  if (gal.error) return json(400, { error: gal.error });
 
   try {
     const db = getDb();
@@ -29,6 +34,8 @@ exports.handler = async (event, context) => {
       WHERE id = ${id}
       RETURNING *
     `;
+    if (pk.value !== undefined) await db.sql`UPDATE listings SET packages = ${pk.value} WHERE id = ${id}`;
+    await saveGallery(db, id, gal.value);
     // Keep review links pointing at the current business name.
     await db.sql`UPDATE reviews SET vendor_name = ${v.businessName} WHERE vendor_id = ${id}`;
     return json(200, { listing: rowsOf(result)[0] });

@@ -13,7 +13,7 @@
 //   GET ?view=liaison; POST { action: 'liaison-status', requestId, status }
 const { getDb, rowsOf, json, parseBody, currentUser, isAdmin, FOUNDING_LIMIT } = require('../lib/common');
 const { sendOrderEmail, sendReviewerEmail, sendVendorDisputeEmail } = require('../lib/email');
-const { announcePublished } = require('../lib/review-publish');
+const { announcePublished, linkHeldReview } = require('../lib/review-publish');
 const { runDigest, matchReferrals } = require('../lib/vendor-updates');
 
 exports.handler = async (event, context) => {
@@ -32,6 +32,7 @@ exports.handler = async (event, context) => {
           SELECT
             (SELECT COUNT(*)::int FROM reviews WHERE status = 'pending') AS pending_reviews,
             (SELECT COUNT(*)::int FROM reviews WHERE status = 'awaiting_email') AS awaiting_email_reviews,
+            (SELECT COUNT(*)::int FROM reviews WHERE status = 'held_unlisted') AS held_unlisted_reviews,
             (SELECT COUNT(*)::int FROM reviews WHERE status = 'approved') AS approved_reviews,
             (SELECT COUNT(*)::int FROM listings) AS listings,
             (SELECT COUNT(*)::int FROM orders) AS orders,
@@ -54,7 +55,7 @@ exports.handler = async (event, context) => {
         return json(200, { summary: r });
       }
       if (view === 'reviews') {
-        const status = ['pending', 'approved', 'rejected', 'disputed'].indexOf(p.status) !== -1 ? p.status : 'pending';
+        const status = ['pending', 'approved', 'rejected', 'disputed', 'held_unlisted'].indexOf(p.status) !== -1 ? p.status : 'pending';
         const rows = rowsOf(await db.sql`
           SELECT id, vendor_name, vendor_category, vendor_id, reviewer_name, reviewer_email, rating,
                  review_text, event_type, vendor_reply, status, COALESCE(review_type, 'vendor') AS review_type, created_at,
@@ -62,7 +63,7 @@ exports.handler = async (event, context) => {
                  event_date, event_area, service_provided, reviewer_phone, order_reference, verification,
                  vendor_asked_at, vendor_responded_at, vendor_response_note, verified_at,
                  auto_flags, email_confirmed_at, published_at, dispute_reason_code, dispute_hidden,
-                 proof_requested_at, proof_due_at, dispute_outcome
+                 proof_requested_at, proof_due_at, dispute_outcome, unlisted_contact, held_at
           FROM reviews
           WHERE (${status} = 'disputed' AND status = 'approved' AND disputed_at IS NOT NULL AND dispute_resolved_at IS NULL) OR (${status} <> 'disputed' AND status = ${status})
           ORDER BY created_at DESC LIMIT 300
@@ -242,6 +243,13 @@ exports.handler = async (event, context) => {
         if (!mid || !st) return json(400, { error: 'Invalid update.' });
         await db.sql`UPDATE messages SET status = ${st} WHERE id = ${mid}`;
         return json(200, { ok: true });
+      }
+      if (reviewId && data.action === 'link-listing') {
+        const l = rowsOf(await db.sql`SELECT id, business_name, category FROM listings WHERE id = ${listingId}`)[0];
+        if (!l) return json(404, { error: 'Choose the vendor to link this review to.' });
+        const out = await linkHeldReview(db, reviewId, l);
+        if (!out) return json(409, { error: 'This review is no longer waiting for a vendor.' });
+        return json(200, { ok: true, status: out.status });
       }
       if (reviewId && (data.action === 'dispute-hide' || data.action === 'dispute-show')) {
         const hide = data.action === 'dispute-hide';
